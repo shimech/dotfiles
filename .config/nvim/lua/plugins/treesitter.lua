@@ -19,6 +19,8 @@ return {
         "bash",
         "prisma",
         "graphql",
+        "terraform",
+        "hcl",
       },
       highlight = { enable = true },
       indent = { enable = true },

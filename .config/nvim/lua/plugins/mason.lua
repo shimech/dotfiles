@@ -10,7 +10,7 @@ return {
       "neovim/nvim-lspconfig",
     },
     opts = {
-      ensure_installed = { "ts_ls", "lua_ls", "eslint", "prismals", "graphql" },
+      ensure_installed = { "ts_ls", "lua_ls", "eslint", "prismals", "graphql", "terraformls" },
     },
   },
   {
@@ -66,6 +66,11 @@ return {
         },
       })
       vim.lsp.enable("graphql")
+
+      vim.lsp.config("terraformls", {
+        capabilities = capabilities,
+      })
+      vim.lsp.enable("terraformls")
 
       -- 保存時に足りない import を自動追加 (TypeScript)
       vim.api.nvim_create_autocmd("BufWritePre", {
