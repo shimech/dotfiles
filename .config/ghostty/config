@@ -1,5 +1,3 @@
-background-blur = 10
-background-opacity = 0.85
 command = "/opt/homebrew/bin/tmux new-session -A -s main"
 cursor-style = block
 cursor-style-blink = false
