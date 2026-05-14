@@ -8,7 +8,7 @@ language = en
 macos-option-as-alt = true
 macos-titlebar-style = hidden
 maximize = true
-theme = Nordfox
+theme = Iceberg Dark
 
 # keybinds
 keybind = super+d=unbind
