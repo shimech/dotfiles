@@ -65,6 +65,10 @@ for d in $WORKDIR/.claude/skills/*/; do
   name=$(basename $d)
   ln -sfn $d $HOME/.claude/skills/$name
 done
+mkdir -p $HOME/.claude/commands
+for f in $WORKDIR/.claude/commands/*; do
+  ln -sf $f $HOME/.claude/commands/
+done
 
 ## bin
 mkdir -p $HOME/.local/bin
