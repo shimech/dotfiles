@@ -20,8 +20,8 @@ vim.g.clipboard = {
   cache_enabled = 0,
 }
 vim.opt.list = true
-vim.opt.listchars = { tab = "→ ", trail = "·", lead = "·", space = "·" }
-vim.api.nvim_set_hl(0, "TrailWhitespace", { fg = "#e27878", bg = "#33252a" })
+vim.opt.listchars = { tab = "→ ", trail = "▒", lead = "·", space = "·" }
+vim.api.nvim_set_hl(0, "TrailWhitespace", { fg = "#161821", bg = "#e27878", bold = true })
 vim.fn.matchadd("TrailWhitespace", [[\s\+$]])
 
 vim.opt.showmatch = true
