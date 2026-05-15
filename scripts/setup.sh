@@ -76,6 +76,12 @@ for f in $WORKDIR/bin/*; do
   ln -sf $f $HOME/.local/bin/$(basename $f)
 done
 
+## LaunchAgents
+mkdir -p $HOME/Library/LaunchAgents
+for f in $WORKDIR/Library/LaunchAgents/*.plist; do
+  ln -sf $f $HOME/Library/LaunchAgents/$(basename $f)
+done
+
 
 # Complete
 figlet -f slant "Setup Completed!" | lolcat
