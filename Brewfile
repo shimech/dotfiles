@@ -8,6 +8,7 @@ brew "fastfetch"
 brew "fd"
 brew "ffmpeg-full", link: true
 brew "figlet"
+brew "flock"
 brew "fzf"
 brew "gh"
 brew "ghc"
