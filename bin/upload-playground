@@ -2,7 +2,7 @@
 #
 # upload-playground <file>...
 #
-# Upload one or more local files to gs://reiwatravel-dev/members/kiyo/
+# Upload one or more local files to gs://reiwatravel-dev/members/shuntaro.shimizu/
 # (project: reiwatravel-playground) and print a viewing URL fronted by
 # the dev-storage.newt-dev.net custom domain for each uploaded object.
 #
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 BUCKET="reiwatravel-dev"
-PREFIX="members/kiyo"
+PREFIX="members/shuntaro.shimizu"
 PROJECT="reiwatravel-playground"
 VIEW_HOST="dev-storage.newt-dev.net"
 
