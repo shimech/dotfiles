@@ -94,7 +94,7 @@
       "Bash(rm:*)",
       "Bash(sudo:*)"
     ],
-    "defaultMode": "plan"
+    "defaultMode": "auto"
   },
   "hooks": {
     "Notification": [
@@ -132,14 +132,15 @@
     }
   },
   "language": "Japanese",
-  "effortLevel": "max",
   "voice": {
     "enabled": true,
     "mode": "hold"
   },
   "showThinkingSummaries": true,
-  "voiceEnabled": true,
   "theme": "dark-daltonized",
   "autoCompactEnabled": false,
-  "remoteControlAtStartup": true
+  "remoteControlAtStartup": true,
+  "voiceEnabled": true,
+  "effortLevel": "xhigh",
+  "ultracode": true
 }
