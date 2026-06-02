@@ -16,6 +16,13 @@ return {
     require("telescope").setup({
       defaults = {
         file_ignore_patterns = { "%.git/" },
+        -- ファイル名を行頭に表示し、ディレクトリは後ろに淡色で出す
+        -- (パスがほぼ同じで長いファイル名でもファイル名で識別しやすくなる)
+        path_display = { "filename_first" },
+        -- ウィンドウを広めにとってファイル名が途中で切れにくくする
+        layout_config = {
+          horizontal = { width = 0.95, preview_width = 0.5 },
+        },
       },
     })
     require("telescope").load_extension("fzf")
