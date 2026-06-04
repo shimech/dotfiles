@@ -121,7 +121,8 @@
     ]
   },
   "enabledPlugins": {
-    "tmux-agent-sidebar@hiroppy": true
+    "tmux-agent-sidebar@hiroppy": true,
+    "skill-creator@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "hiroppy": {
@@ -132,6 +133,8 @@
     }
   },
   "language": "Japanese",
+  "effortLevel": "xhigh",
+  "ultracode": true,
   "voice": {
     "enabled": true,
     "mode": "hold"
@@ -140,7 +143,5 @@
   "theme": "dark-daltonized",
   "autoCompactEnabled": false,
   "remoteControlAtStartup": true,
-  "voiceEnabled": true,
-  "effortLevel": "xhigh",
-  "ultracode": true
+  "voiceEnabled": true
 }
