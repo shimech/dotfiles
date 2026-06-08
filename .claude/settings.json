@@ -34,7 +34,21 @@
       "Bash(vercel:*)",
       "Bash(yarn:*)",
       "Bash(yes)",
-      "mcp__*"
+      "mcp__claude_ai_Atlassian",
+      "mcp__claude_ai_Canva",
+      "mcp__claude_ai_Miro",
+      "mcp__claude_ai_Runway",
+      "mcp__claude_ai_Sentry",
+      "mcp__claude_ai_Vercel",
+      "mcp__claude_ai_Figma",
+      "mcp__claude_ai_GitHub",
+      "mcp__claude_ai_Gmail",
+      "mcp__claude_ai_Google_Calendar",
+      "mcp__claude_ai_Google_Drive",
+      "mcp__claude_ai_NEWT_MCP",
+      "mcp__claude_ai_Notion",
+      "mcp__claude_ai_ReiwaTravel_MCP",
+      "mcp__claude_ai_Slack"
     ],
     "deny": [
       "Read(~/.ssh/**)",
