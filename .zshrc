@@ -12,9 +12,6 @@ fi
 
 # Customize to your needs...
 
-# 自動修正
-setopt correct
-setopt correct_all
 # cd省略
 setopt auto_cd
 
