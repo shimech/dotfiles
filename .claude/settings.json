@@ -95,17 +95,7 @@
       "Bash(chmod -R 777 /)",
       "Bash(chmod -R 777 /*)",
       "Bash(chown -R *)",
-      "Bash(eval:*)"
-    ],
-    "ask": [
-      "Bash(git commit:*)",
-      "Bash(git merge:*)",
-      "Bash(git rebase:*)",
-      "Bash(git reset:*)",
-      "Bash(git push:*)",
-      "Bash(python:*)",
-      "Bash(python3:*)",
-      "Bash(rm:*)",
+      "Bash(eval:*)",
       "Bash(sudo:*)"
     ],
     "defaultMode": "auto"
