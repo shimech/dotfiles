@@ -3,7 +3,7 @@
 # Homebrew
 echo "🍺 Upgrade Homebrew packages..."
 brew update
-brew upgrade
+brew upgrade --no-ask
 brew cleanup
 
 # mise
