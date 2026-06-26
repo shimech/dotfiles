@@ -6,3 +6,5 @@
 
 # wt
 .worktreerc
+
+.ignore
