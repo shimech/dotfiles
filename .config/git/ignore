@@ -8,3 +8,5 @@
 .worktreerc
 
 .ignore
+
+**/.claude/.cc-writes/
