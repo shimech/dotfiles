@@ -82,6 +82,19 @@ load_rc() {
 }
 
 launch_tmux() {
+  # Inside a herdr session, drive herdr directly — skip all tmux scaffolding.
+  # wt_tmux_windows (per-repo hook) is expected to issue herdr commands here.
+  if [[ -n "${HERDR_SESSION:-}" ]] && command -v herdr >/dev/null 2>&1; then
+    if declare -F wt_tmux_windows >/dev/null 2>&1; then
+      log "running wt_tmux_windows in current herdr session"
+      (cd "$WT_PATH" && wt_tmux_windows)
+    else
+      log "creating herdr workspace for $WT_BRANCH"
+      herdr workspace create --cwd "$WT_PATH" --label "[$REPO_NAME] $WT_BRANCH" --focus >/dev/null 2>&1 || true
+    fi
+    return 0
+  fi
+
   if ! command -v tmux >/dev/null 2>&1; then
     log "tmux not found — skipping window launch"
     return 0

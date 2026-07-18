@@ -46,6 +46,22 @@ find $WORKDIR/.config/tmuxinator -type f | while read src; do
   ln -sf $src $dst
 done
 
+## herdr
+mkdir -p $HOME/.config/herdr
+find $WORKDIR/.config/herdr -type f | while read src; do
+  dst=$HOME/.config/herdr${src#$WORKDIR/.config/herdr}
+  mkdir -p $(dirname $dst)
+  ln -sf $src $dst
+done
+
+## hdrmux (herdr 版 tmuxinator プロジェクト)
+mkdir -p $HOME/.config/hdrmux
+find $WORKDIR/.config/hdrmux -type f | while read src; do
+  dst=$HOME/.config/hdrmux${src#$WORKDIR/.config/hdrmux}
+  mkdir -p $(dirname $dst)
+  ln -sf $src $dst
+done
+
 ## git
 mkdir -p $HOME/.config/git
 find $WORKDIR/.config/git -type f | while read src; do

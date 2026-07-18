@@ -101,17 +101,6 @@
     "defaultMode": "auto"
   },
   "hooks": {
-    "Notification": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/notify.sh"
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
@@ -125,17 +114,9 @@
     ]
   },
   "enabledPlugins": {
-    "tmux-agent-sidebar@hiroppy": true,
     "skill-creator@claude-plugins-official": true
   },
-  "extraKnownMarketplaces": {
-    "hiroppy": {
-      "source": {
-        "source": "directory",
-        "path": "~/.tmux/plugins/tmux-agent-sidebar"
-      }
-    }
-  },
+  "extraKnownMarketplaces": {},
   "language": "Japanese",
   "effortLevel": "xhigh",
   "ultracode": true,

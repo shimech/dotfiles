@@ -1,0 +1,17 @@
+name: workspace
+root: ~/works/github.com/shimech/reiwa-workspace
+
+windows:
+  - session:
+      - claude
+  - editor:
+      layout: even-horizontal
+      panes:
+        - claude
+        - nvim .
+  - investigation:
+      layout: even-horizontal
+      panes:
+        - claude
+        - nvim .
+        - make latest-repositories && exit

@@ -79,6 +79,15 @@ function tmux-start-project() {
   fi
 }
 
+# herdr 版(tmuxinator -> hdrmux 移行)。実行中の herdr の中から呼ぶ。
+function herdr-start-project() {
+  local project
+  project=$(hdrmux list | fzf)
+  if [[ -n "$project" ]]; then
+    hdrmux start $project || return 1
+  fi
+}
+
 # COM
 alias ls-com="ls -l /dev/tty.*"
 

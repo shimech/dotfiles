@@ -1,0 +1,9 @@
+name: sdd
+
+windows:
+  - "main":
+      root: ~/works/github.com/shimech/glide-sdd
+      layout: even-horizontal
+      panes:
+        - claude
+        - nvim .

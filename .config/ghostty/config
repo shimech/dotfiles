@@ -1,4 +1,5 @@
-command = "/opt/homebrew/bin/tmux new-session -A -s main"
+# tmux(旧): command = "/opt/homebrew/bin/tmux new-session -A -s main"
+command = "/opt/homebrew/bin/herdr --session main"
 cursor-style = block
 cursor-style-blink = false
 font-family = "BlexMono Nerd Font Mono"

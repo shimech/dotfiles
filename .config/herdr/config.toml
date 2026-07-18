@@ -1,0 +1,108 @@
+# herdr configuration  (~/.config/herdr/config.toml)
+# .tmux.conf からの移行。主目的は「キーバインドを可能な限り踏襲する」こと。
+# 検証: `herdr config check` で "config: ok" 済み。
+# 反映: 起動中なら `herdr server reload-config`。
+
+# --- 既存設定を保持(元の ~/.config/herdr/config.toml から) ---
+onboarding = false
+
+[theme]
+name = "catppuccin"
+auto_switch = false
+
+# ---------------------------------------------------------------------------
+# キーバインド(tmux .tmux.conf の踏襲)
+# 記法: "prefix+x" = プレフィックス経由 / "ctrl+alt+x" = 直接(no-prefix)
+# ---------------------------------------------------------------------------
+[keys]
+# tmux: unbind C-b / set -g prefix C-Space
+prefix = "ctrl+space"
+
+# tmux: bind r source-file ~/.tmux.conf  （既定 prefix+r は resize_mode なので退避）
+reload_config = "prefix+r"
+resize_mode   = "prefix+shift+r"
+
+# tmux: bind s choose-tree  → goto(ワークスペース/タブ/ペインのツリーナビゲータ)
+#   goto を prefix+s に置くと既定 settings(prefix+s) と衝突するため settings を退避
+goto     = "prefix+s"
+settings = "prefix+shift+s"
+
+# tmux: bind t new-window -c "#{pane_current_path}"   (tmux window == herdr tab)
+new_tab = "prefix+t"
+
+# tmux: unbind p / bind [ previous-window / bind ] next-window
+previous_tab = "prefix+["
+next_tab     = "prefix+]"
+
+# tmux: bind | split-window -h(左右) / bind - split-window -v(上下)
+#   ※ herdr は名称が tmux と逆: split_vertical=左右, split_horizontal=上下
+split_vertical   = "prefix+|"      # tmux "|"（左右分割 / side-by-side）
+split_horizontal = "prefix+minus"  # tmux "-"（上下分割 / stacked）
+
+# tmux: bind h/j/k/l select-pane -L/-D/-U/-R （herdr 既定と同一。明示）
+focus_pane_left  = "prefix+h"
+focus_pane_down  = "prefix+j"
+focus_pane_up    = "prefix+k"
+focus_pane_right = "prefix+l"
+
+# tmux: bind C-[ copy-mode  → スクロールバック/コピー閲覧(edit_scrollback)
+#   ※ vi モーションはネイティブ。in-mode の v/y/Enter/q,Esc はハードコードで再バインド不可。
+edit_scrollback = "prefix+ctrl+["
+
+# 旧 hiroppy/tmux-agent-sidebar 相当（herdr はエージェントサイドバーがネイティブ）
+toggle_sidebar = "prefix+b"
+
+# エージェント一覧を1件ずつ順送り/逆送り（herdr ネイティブ。tmux 相当なし）
+#   ※ tab を prefix+[ / prefix+] に移したので、既定 next_tab/previous_tab の n/p が空く
+next_agent     = "prefix+n"
+previous_agent = "prefix+p"
+
+# tmux: bind Enter display-popup -w 90% -h 90% -E "zsh"
+[[keys.command]]
+key = "prefix+enter"
+type = "popup"
+command = "zsh"
+width = "90%"
+height = "90%"
+description = "shell popup"
+
+# tmux: bind g display-popup -w 90% -h 90% -E "zsh -ic lazygit"
+#   ※ herdr server は bash --noprofile --norc 起動で PATH に /opt/homebrew/bin が無く、
+#     popup の command は login shell を経由しない。素の "lazygit" だと not found で即クラッシュするため、
+#     tmux 原文どおり interactive zsh 経由(rc 読込→Homebrew PATH)で起動する。
+[[keys.command]]
+key = "prefix+g"
+type = "popup"
+command = "zsh -ic lazygit"
+width = "90%"
+height = "90%"
+description = "lazygit"
+
+[terminal]
+# tmux: 新規 window/pane は現在の cwd を継承 (-c "#{pane_current_path}") → 既定 "follow"
+new_cwd = "follow"
+# tmux: set-environment -g PATH の代替。herdr に env 設定は無いのでログインシェルで PATH を通す。
+shell_mode = "login"
+
+[ui]
+# tmux: set -g mouse on
+mouse_capture  = true
+copy_on_select = true
+# 旧 @sidebar_width 40（既定 max=36 なので max も 40 に上げないと 36 にクランプ）
+sidebar_width     = 40
+sidebar_max_width = 40
+
+# AI エージェントの状態変化(作業完了/要対応)を macOS 通知にも出す
+#   delivery: off=無効 / herdr=アプリ内トースト / terminal=外側端末に出させる / system=OS通知に直接
+#   ※ 音([ui.sound] 既定 enabled=true)は別系統。通知と両立するので「音＋通知」になる
+[ui.toast]
+delivery = "system"
+
+# ---------------------------------------------------------------------------
+# （任意）Iceberg 配色を使いたい場合。今は catppuccin を選択済みなので既定は無効。
+# 使うなら上の [theme] name をコメントアウトし、以下を有効化する。
+# [theme.custom]
+# accent   = "#89b8c2"   # tmux pane-active-border-style fg
+# overlay0 = "#6b7089"   # tmux pane-border-style fg（非アクティブ枠）
+# panel_bg = "reset"     # tmux window-active-style bg=terminal（透過）
+# ---------------------------------------------------------------------------

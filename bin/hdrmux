@@ -1,0 +1,321 @@
+#!/usr/bin/env bash
+#
+# hdrmux — tmuxinator 相当の宣言的レイアウトランチャー for herdr
+#
+#   herdr には tmuxinator のような .yml プロジェクト機能が無いため、
+#   tmuxinator と同じ YAML を読んで herdr の workspace/tab/pane を組み立てる。
+#
+# 使い方:
+#   hdrmux start <project> [--dry-run]  プロジェクトを起動(実行中の herdr にワークスペースを作る)
+#   hdrmux debug <project>              実行される herdr コマンドを表示(= start --dry-run)
+#   hdrmux stop  <project>              同名ワークスペースを閉じる
+#   hdrmux list                         プロジェクト一覧
+#   hdrmux edit  <project>              プロジェクト定義を $EDITOR で開く
+#   hdrmux new   <project>              ひな形を作成
+#
+# プロジェクト定義: $HDRMUX_CONFIG_DIR (既定 ~/.config/hdrmux)/<project>.yml
+#   name: NeMS
+#   root: ~/works/...                 # 省略可。window に root が無いときの既定 cwd
+#   on_project_start:                 # 省略可。ビルド前に一度だけローカルで実行するコマンド
+#     - echo hello
+#   windows:
+#     - "[app] main":
+#         root: ~/works/.../travel-api
+#         layout: even-horizontal     # even-horizontal|even-vertical|main-vertical|main-horizontal|tiled
+#         panes:
+#           - claude
+#           - nvim .
+#           - flock /tmp/x.lock git pull && exit
+#
+# 依存: herdr, jq, および (yq または ruby)。
+set -euo pipefail
+
+PROG="hdrmux"
+HDRMUX_CONFIG_DIR="${HDRMUX_CONFIG_DIR:-$HOME/.config/hdrmux}"
+DRY_RUN=0
+HJSON=""
+
+_die()  { printf '%s: error: %s\n' "$PROG" "$*" >&2; exit 1; }
+_note() { printf '%s: %s\n' "$PROG" "$*" >&2; }
+
+_need() { command -v "$1" >/dev/null 2>&1 || _die "'$1' が見つかりません($2)"; }
+
+# ~ と環境変数を展開
+_expand_path() {
+  local p="$1"
+  p="${p/#\~/$HOME}"
+  # $VAR / ${VAR} を安全に展開(コマンド置換は行わない)
+  eval "printf '%s' \"$(printf '%s' "$p" | sed 's/"/\\"/g')\""
+}
+
+# YAML -> JSON (yq 優先、無ければ ruby stdlib)
+_yaml2json() {
+  local file="$1"
+  if command -v yq >/dev/null 2>&1; then
+    yq -o=json '.' "$file"
+  elif command -v ruby >/dev/null 2>&1; then
+    ruby -ryaml -rjson -e 'print JSON.generate(YAML.safe_load(File.read(ARGV[0]), permitted_classes: [], aliases: true) || {})' "$file"
+  else
+    _die "YAML を読むために 'yq' か 'ruby' が必要です(Brewfile: brew \"yq\")"
+  fi
+}
+
+# プロジェクト JSON を正規化: {name, root, on_project_start[], windows[{name,root,layout,panes[]}]}
+_normalize() {
+  jq -c '
+    def as_arr: if type=="array" then . elif type=="null" then [] else [.] end;
+    def pane_str: if type=="string" then . elif type=="null" then ""
+                  elif type=="object" then ((to_entries|map(.value|tostring)|.[0]) // "")
+                  else tostring end;
+    {
+      name: (.name // "project"),
+      root: (.root // null),
+      on_project_start: ((.on_project_start // []) | as_arr),
+      windows: ((.windows // []) | map(
+        if type=="string" then {name: ., root: null, layout: "even-horizontal", panes: [""]}
+        elif type=="object" then
+          (to_entries[0]) as $e |
+          ($e.value) as $v |
+          {
+            name: ($e.key // ""),
+            root:   (if ($v|type)=="object" then ($v.root // null) else null end),
+            layout: (if ($v|type)=="object" then ($v.layout // "even-horizontal") else "even-horizontal" end),
+            panes:  (
+              (if ($v|type)=="object" then ($v.panes // [])
+               elif ($v|type)=="array" then $v
+               elif ($v|type)=="string" then [$v]
+               else [] end)
+              | as_arr | (if length==0 then [""] else . end) | map(pane_str)
+            )
+          }
+        else empty end
+      ))
+    }'
+}
+
+_herdr_running() {
+  # パイプ + grep -q だと pipefail 下で herdr が SIGPIPE 終了し誤判定するため case で判定
+  case "$(herdr status 2>/dev/null || true)" in
+    *"status: running"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# herdr を実行し JSON を検証して $HJSON へ。dry-run 時はコマンドを表示するだけ。
+_run() {
+  if [ "$DRY_RUN" = 1 ]; then printf '    herdr %s\n' "$*" >&2; HJSON=""; return 0; fi
+  local rc
+  HJSON="$(herdr "$@" 2>&1)"; rc=$?
+  [ "$rc" -eq 0 ] || _die "herdr $* が失敗 (exit $rc): $HJSON"
+  if printf '%s' "$HJSON" | jq -e 'type=="object" and has("error")' >/dev/null 2>&1; then
+    _die "herdr $* がエラー応答: $(printf '%s' "$HJSON" | jq -c '.error')"
+  fi
+}
+_jqv() { printf '%s' "$HJSON" | jq -r "$1"; }
+
+# dry-run 時は placeholder、実行時は $HJSON から抽出
+_id() { # $1=jq filter  $2=placeholder
+  if [ "$DRY_RUN" = 1 ]; then printf '%s' "$2"; else _jqv "$1"; fi
+}
+
+# レイアウトの分割方向。even-horizontal / main-vertical = right、それ以外(縦積み)= down
+_layout_dir() {
+  case "$1" in
+    even-vertical|main-horizontal) echo "down" ;;
+    *) echo "right" ;;
+  esac
+}
+
+# 1 ウィンドウを構築。 $1=WS $2=name $3=root $4=layout ; panes は _PANES 配列
+build_window() {
+  local ws="$1" wname="$2" wroot="$3" layout="$4"
+  local -a panes=()
+  [ "${#_PANES[@]}" -gt 0 ] && panes=("${_PANES[@]}")
+  local n=${#panes[@]}
+  if [ "$n" -lt 1 ]; then panes=(""); n=1; fi
+
+  _run tab create --workspace "$ws" --label "$wname" --cwd "$wroot" --focus
+  local tab p0
+  tab=$(_id '.result.tab.tab_id' "<${wname}:tab>")
+  p0=$(_id '.result.root_pane.pane_id' "<${wname}:p0>")
+  LAST_TAB="$tab"
+
+  # pane 0
+  [ -n "${panes[0]}" ] && _run pane run "$p0" "${panes[0]}"
+
+  if [ "$n" -eq 1 ]; then return 0; fi
+
+  local dir; dir=$(_layout_dir "$layout")
+
+  case "$layout" in
+    main-vertical|main-horizontal)
+      # p0 をメインにして、残りを反対側の列/行に均等スタック
+      local sub_dir="down"; [ "$layout" = "main-horizontal" ] && sub_dir="right"
+      # まずメインから最初の副ペインを分割(比率 0.5)
+      _run pane split "$p0" --direction "$dir" --ratio 0.5 --cwd "$wroot" --no-focus
+      local cur; cur=$(_id '.result.pane.pane_id' "<${wname}:p1>")
+      [ -n "${panes[1]}" ] && _run pane run "$cur" "${panes[1]}"
+      # 残りを副方向に均等分割
+      local rest=$((n-2)) k=2 idx
+      for (( idx=0; idx<rest; idx++ )); do
+        local remaining=$((rest-idx+1))            # このペインを含む残り数
+        local ratio; ratio=$(awk "BEGIN{printf \"%.4f\", 1/${remaining}}")
+        _run pane split "$cur" --direction "$sub_dir" --ratio "$ratio" --cwd "$wroot" --no-focus
+        cur=$(_id '.result.pane.pane_id' "<${wname}:p${k}>")
+        [ -n "${panes[$k]}" ] && _run pane run "$cur" "${panes[$k]}"
+        k=$((k+1))
+      done
+      ;;
+    *)
+      # even-horizontal(既定) / even-vertical / tiled(近似)
+      [ "$layout" = "tiled" ] && _note "layout: tiled は even-horizontal で近似します"
+      local cur="$p0" k
+      for (( k=1; k<n; k++ )); do
+        local remaining=$((n-k+1))                 # 分割元ペインを含む残り列数
+        local ratio; ratio=$(awk "BEGIN{printf \"%.4f\", 1/${remaining}}")
+        _run pane split "$cur" --direction "$dir" --ratio "$ratio" --cwd "$wroot" --no-focus
+        cur=$(_id '.result.pane.pane_id' "<${wname}:p${k}>")
+        [ -n "${panes[$k]}" ] && _run pane run "$cur" "${panes[$k]}"
+      done
+      ;;
+  esac
+}
+
+_project_file() {
+  local name="$1" f
+  for f in "$HDRMUX_CONFIG_DIR/$name.yml" "$HDRMUX_CONFIG_DIR/$name.yaml"; do
+    [ -f "$f" ] && { printf '%s' "$f"; return 0; }
+  done
+  return 1
+}
+
+cmd_start() {
+  local name="" f json proj
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) DRY_RUN=1 ;;
+      -*) _die "unknown option: $1" ;;
+      *) name="$1" ;;
+    esac
+    shift
+  done
+  [ -n "$name" ] || _die "プロジェクト名が必要です: $PROG start <project>"
+  _need jq "brew \"jq\""
+  f="$(_project_file "$name")" || _die "プロジェクト '$name' が見つかりません($HDRMUX_CONFIG_DIR/$name.yml)"
+
+  proj="$(_yaml2json "$f" | _normalize)"
+
+  if [ "$DRY_RUN" != 1 ] && ! _herdr_running; then
+    _die "herdr サーバが起動していません。先に端末で 'herdr' を起動(その中から実行推奨)するか、'herdr server' を起動してください。"
+  fi
+
+  local pname proot
+  pname="$(printf '%s' "$proj" | jq -r '.name')"
+  proot="$(printf '%s' "$proj" | jq -r '.root // ""')"
+  [ -n "$proot" ] && proot="$(_expand_path "$proot")" || proot="$PWD"
+
+  # on_project_start(ローカルで一度だけ実行)
+  local n_ops i op
+  n_ops="$(printf '%s' "$proj" | jq -r '.on_project_start | length')"
+  for (( i=0; i<n_ops; i++ )); do
+    op="$(printf '%s' "$proj" | jq -r ".on_project_start[$i]")"
+    if [ "$DRY_RUN" = 1 ]; then printf '    (local) sh -c %q\n' "$op" >&2
+    else ( cd "$proot" && sh -c "$op" ); fi
+  done
+
+  _note "starting '$pname' (root: $proot)"
+  _run workspace create --label "$pname" --cwd "$proot" --focus
+  local ws init_tab first_tab=""
+  ws=$(_id '.result.workspace.workspace_id' "<ws>")
+  init_tab=$(_id '.result.tab.tab_id' "<init-tab>")
+
+  local nw w wname wroot wlayout
+  nw="$(printf '%s' "$proj" | jq -r '.windows | length')"
+  [ "$nw" -ge 1 ] || _die "windows が空です"
+
+  for (( w=0; w<nw; w++ )); do
+    wname="$(printf '%s' "$proj" | jq -r ".windows[$w].name")"
+    wroot="$(printf '%s' "$proj" | jq -r ".windows[$w].root // \"\"")"
+    [ -n "$wroot" ] && wroot="$(_expand_path "$wroot")" || wroot="$proot"
+    wlayout="$(printf '%s' "$proj" | jq -r ".windows[$w].layout")"
+    _PANES=()
+    while IFS= read -r _pln; do _PANES+=("$_pln"); done < <(printf '%s' "$proj" | jq -r ".windows[$w].panes[]")
+    LAST_TAB=""
+    build_window "$ws" "$wname" "$wroot" "$wlayout"
+    [ "$w" -eq 0 ] && first_tab="$LAST_TAB"
+  done
+
+  # workspace create が自動生成した初期タブを閉じ、最初のウィンドウにフォーカス
+  _run tab close "$init_tab"
+  [ -n "$first_tab" ] && _run tab focus "$first_tab"
+
+  [ "$DRY_RUN" = 1 ] && _note "(dry-run: 何も実行していません)" || _note "done: workspace '$pname'"
+}
+
+cmd_stop() {
+  local name="${1:-}"
+  [ -n "$name" ] || _die "プロジェクト名が必要です: $PROG stop <project>"
+  _need jq "brew \"jq\""
+  _herdr_running || _die "herdr サーバが起動していません"
+  local ids id
+  ids="$(herdr workspace list 2>/dev/null | jq -r ".result.workspaces[] | select(.label==\"$name\") | .workspace_id")"
+  [ -n "$ids" ] || _die "ワークスペース '$name' が見つかりません"
+  for id in $ids; do
+    herdr workspace close "$id" >/dev/null && _note "closed workspace '$name' ($id)"
+  done
+}
+
+cmd_list() {
+  [ -d "$HDRMUX_CONFIG_DIR" ] || { _note "$HDRMUX_CONFIG_DIR がありません"; return 0; }
+  local f
+  for f in "$HDRMUX_CONFIG_DIR"/*.yml "$HDRMUX_CONFIG_DIR"/*.yaml; do
+    [ -e "$f" ] || continue
+    basename "$f" | sed -E 's/\.(yml|yaml)$//'
+  done | sort -u
+}
+
+cmd_edit() {
+  local name="${1:-}"; [ -n "$name" ] || _die "プロジェクト名が必要です"
+  local f; f="$(_project_file "$name")" || f="$HDRMUX_CONFIG_DIR/$name.yml"
+  "${EDITOR:-nvim}" "$f"
+}
+
+cmd_new() {
+  local name="${1:-}"; [ -n "$name" ] || _die "プロジェクト名が必要です"
+  mkdir -p "$HDRMUX_CONFIG_DIR"
+  local f="$HDRMUX_CONFIG_DIR/$name.yml"
+  [ -e "$f" ] && _die "$f は既に存在します"
+  cat > "$f" <<EOF
+name: $name
+root: ~/works/github.com/shimech/$name
+
+windows:
+  - main:
+      layout: even-horizontal
+      panes:
+        - claude
+        - nvim .
+EOF
+  _note "created $f"
+  "${EDITOR:-nvim}" "$f"
+}
+
+usage() {
+  sed -n '3,30p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+main() {
+  local sub="${1:-}"; shift || true
+  case "$sub" in
+    start)        cmd_start "$@" ;;
+    debug)        cmd_start "$@" --dry-run ;;
+    stop)         cmd_stop "$@" ;;
+    list|ls)      cmd_list ;;
+    edit)         cmd_edit "$@" ;;
+    new)          cmd_new "$@" ;;
+    ""|-h|--help|help) usage ;;
+    *) _die "unknown command: $sub (try: $PROG --help)" ;;
+  esac
+}
+
+main "$@"
