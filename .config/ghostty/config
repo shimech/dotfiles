@@ -1,5 +1,9 @@
 # tmux(旧): command = "/opt/homebrew/bin/tmux new-session -A -s main"
-command = "/opt/homebrew/bin/herdr --session main"
+# herdr-launch: コールドスタート時に session.json を捨ててから hdrmux 構成で
+# space を作り直し、その後 herdr --session main にアタッチする(bin/herdr-launch)。
+# 単一トークンだと Ghostty は ~ を展開せず直接 exec するので、引数付きにして
+# /bin/sh -c 経由に乗せ(~ 展開のため)可搬性を保つ。
+command = "/bin/sh -c ~/.local/bin/herdr-launch"
 cursor-style = block
 cursor-style-blink = false
 font-family = "BlexMono Nerd Font Mono"

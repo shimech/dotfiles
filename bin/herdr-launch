@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+#
+# herdr-launch — Ghostty entrypoint for the persistent "main" herdr session.
+#
+# なぜ必要か:
+#   herdr は各ワークスペース(UI 上の「space」)を
+#     ~/.config/herdr/sessions/main/session.json
+#   に常時保存し、サーバー起動のたびに復元する(server.log の persist.save /
+#   persist.restore)。PC を落とすとサーバー(と各ペインの Claude)は死ぬが、
+#   session.json はディスクに残るため、次回起動で古い(中身の消えた)space が
+#   丸ごと復活してしまう。herdr 側にこの永続化を止める設定は無い
+#   ([session] にあるのは resume_agents_on_restore だけ)ので、自前でリセットする。
+#
+# 挙動:
+#   * コールドスタート("main" サーバーが未起動 = 例えば再起動後の最初の
+#     Ghostty ウィンドウ): session.json を消し、新しいサーバーを立て、
+#     hdrmux の各プロジェクトから space を作り直してからアタッチする。
+#   * ウォームスタート(サーバー起動済み): 何も消さずにアタッチするだけ。
+#
+# 有効化(~/.config/ghostty/config):
+#   command = "/bin/sh -c ~/.local/bin/herdr-launch"
+#   (単一トークンだと Ghostty は ~ を展開しないため /bin/sh -c 経由にしている)
+#
+set -euo pipefail
+
+# Ghostty は最小限の PATH で起動しうるので、使うツールを見つけられるようにする。
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+
+HERDR="$(command -v herdr || echo /opt/homebrew/bin/herdr)"
+SESSION="main"
+SESSION_DIR="$HOME/.config/herdr/sessions/$SESSION"
+SESSION_JSON="$SESSION_DIR/session.json"
+SOCKET="$SESSION_DIR/herdr.sock"
+LOCK="$HOME/.config/herdr/.launch-$SESSION.lock"
+
+server_running() {
+  # 出力を一度変数に取ってから照合する。`... | grep -q` にすると grep が
+  # マッチ即座にパイプを閉じ、上流の herdr が SIGPIPE 死(exit 141)する。
+  # `set -o pipefail` 下ではそれが伝播し「起動中なのに false」を返してしまう
+  # (出力量とのレースで非決定的に二重リセット/ビルドを誘発する)。
+  local out
+  out="$("$HERDR" --session "$SESSION" status server 2>/dev/null)" || true
+  [[ "$out" == *"status: running"* ]]
+}
+
+wait_for_server() { # 最大 ~10s
+  local i
+  for i in $(seq 1 100); do
+    server_running && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+# --- レイアウト構築(このスクリプト自身の再起動) ----------------------------
+# コールドスタート後に space を作り直す。端末が即アタッチできるよう別プロセスに
+# 切り出し、ブロックせず space をライブに生やす。
+if [ "${1:-}" = "--build-layout" ]; then
+  command -v hdrmux >/dev/null 2>&1 || exit 0
+  wait_for_server || exit 0
+  # hdrmux は素の `herdr` を呼ぶ。HERDR_SOCKET_PATH で対象を main に固定する
+  # (HERDR_SESSION 環境変数はセッション解決に使われない — 効くのはこれ)。
+  export HERDR_SOCKET_PATH="$SOCKET"
+  # 「全部」: hdrmux の全プロジェクトを space にする。一部だけにしたいときは
+  # ここを明示リストに置き換える(例: projects=(NeMS dotfiles))。
+  projects=()
+  while IFS= read -r p; do
+    [ -n "$p" ] && projects+=("$p")
+  done < <(hdrmux list 2>/dev/null)
+  # macOS 標準の bash 3.2 は set -u 下で空配列の "${arr[@]}" を展開できないため、
+  # プロジェクトが 0 件なら何もせず抜ける(hdrmux 未設定でも安全に空スペースで開く)。
+  [ "${#projects[@]}" -eq 0 ] && exit 0
+  for p in "${projects[@]}"; do
+    hdrmux start "$p" >/dev/null 2>&1 || true
+  done
+  exit 0
+fi
+
+# --- コールドスタート時のリセット(複数ウィンドウ同時起動に対して直列化) ------
+cold_start() {
+  server_running && return 0
+  # サーバーが居ない = 新規 boot 扱い。まず永続化された space を捨てる。
+  rm -f "$SESSION_JSON"
+  # space を作れるようサーバーを headless で先に立てる。nohup + ロック fd(9) を
+  # 閉じることで、このプロセス(とロック)から切り離して常駐させる。
+  nohup "$HERDR" --session "$SESSION" server >/dev/null 2>&1 9>&- &
+  wait_for_server || true
+  # レイアウト構築を予約(勝者のみ・切り離し実行)。
+  nohup "$0" --build-layout >/dev/null 2>&1 9>&- &
+}
+
+# flock はサーバー起動をロック内で完了させることで「勝者」を一意にし、他ウィンドウ
+# が二重に reset/build するのを防ぐ。flock はプロセス死亡で自動解放されるので stale
+# ロックの心配が無い(Brewfile: brew "flock")。
+FLOCK="$(command -v flock || true)"
+if [ -n "$FLOCK" ]; then
+  ( "$FLOCK" -w 30 9 && cold_start ) 9>"$LOCK" || true
+else
+  cold_start # flock が無い場合はロック無し(単一ウィンドウ前提)
+fi
+
+exec "$HERDR" --session "$SESSION"
