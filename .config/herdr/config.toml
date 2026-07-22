@@ -95,6 +95,44 @@ sidebar_max_width = 40
 # AI エージェントの状態変化(作業完了/要対応)を macOS 通知にも出す
 #   delivery: off=無効 / herdr=アプリ内トースト / terminal=外側端末に出させる / system=OS通知に直接
 #   ※ 音([ui.sound] 既定 enabled=true)は別系統。通知と両立するので「音＋通知」になる
+agent_panel_sort = "priority"
+show_agent_labels_on_pane_borders = true
+
+# ---------------------------------------------------------------------------
+# 0.7.5〜: agent sidebar のトークン単位カスタム（per-token colors / bold / dim /
+#   行レイアウト）。旧 hiroppy/tmux-agent-sidebar 相当をネイティブで装飾する。
+#   ・rows         = 各項目を何行・どのトークンで描くか（外側配列=行, 内側=そのトークン列）
+#   ・トークン装飾 = { token, fg, bold, dim }。省略したフィールドは文脈既定を踏襲。
+#   ・state_icon は状態色(working/idle/要対応)を潰さないよう fg を付けない。
+#   ・色は catppuccin mocha 準拠: blue=#89b4fa / subtext0=#a6adc8 /
+#     pink=#f5c2e7 / mauve=#cba6f7 / teal=#94e2d5 / yellow=#f9e2af
+#   ・ソートは上の agent_panel_sort。filtering/sorting の API 側(scripts/plugins)は別系統。
+# agent 行の組込トークン: state_icon,state_text,workspace,tab,pane,agent,
+#   terminal_title,terminal_title_stripped（pane metadata の独自値は $name）
+[ui.sidebar.agents]
+row_gap = 0
+rows = [
+  [{ token = "state_icon" }, { token = "workspace", fg = "#89b4fa", bold = true }, { token = "tab", fg = "#a6adc8", dim = true }],
+  [{ token = "agent", fg = "#f5c2e7" }],
+]
+
+# claude だけ端末タイトル行(今の作業内容)を差し込んで情報量を増やす。
+[ui.sidebar.agents.rows_by_agent]
+claude = [
+  [{ token = "state_icon" }, { token = "workspace", fg = "#89b4fa", bold = true }, { token = "tab", fg = "#a6adc8", dim = true }],
+  [{ token = "terminal_title_stripped" }],
+  [{ token = "agent", fg = "#f5c2e7" }],
+]
+
+# space(=workspace)側パネルも同系統で装飾。
+# space 行の組込トークン: state_icon,state_text,workspace,branch,git_status（独自値は $name）
+[ui.sidebar.spaces]
+row_gap = 0
+rows = [
+  [{ token = "state_icon" }, { token = "workspace", fg = "#cba6f7", bold = true }],
+  [{ token = "branch", fg = "#94e2d5" }, { token = "git_status", fg = "#f9e2af", dim = true }],
+]
+
 [ui.toast]
 delivery = "system"
 
@@ -106,3 +144,6 @@ delivery = "system"
 # overlay0 = "#6b7089"   # tmux pane-border-style fg（非アクティブ枠）
 # panel_bg = "reset"     # tmux window-active-style bg=terminal（透過）
 # ---------------------------------------------------------------------------
+
+[ui.sound]
+enabled = true

@@ -52,15 +52,34 @@ wait_for_server() { # 最大 ~10s
   return 1
 }
 
+# --- エージェントサイドバーのフィルタ(0.7.5〜) ------------------------------
+# サイドバーを「要対応」エージェントだけに絞る(agent.view.set)。
+#   herdr にフィルタの config キーは無い([ui.sidebar.agents] は行/色のみ)ため、
+#   実行時に socket へ JSON-RPC を投げる必要がある。ビューは runtime state で、
+#   cold start(サーバー立て直し)のたびにリセットされるので毎回入れ直す。
+#   status ∈ {working=走行中, blocked=入力待ち(pending), done=完了・確認待ち}。
+#   除外: idle(待機) と unknown。 → 全部 idle なら空サイドバー(=やることゼロ)になる。
+#   全表示へ戻すには source を消す:
+#     printf '{"id":"x","method":"agent.view.clear","params":{"source":"herdr-launch"}}\n' | nc -U "$SOCKET"
+apply_agent_view() {
+  command -v nc >/dev/null 2>&1 || return 0
+  printf '%s\n' \
+    '{"id":"herdr-launch:view","method":"agent.view.set","params":{"source":"herdr-launch","filter":{"op":"in","field":"status","values":["working","blocked","done"]}}}' \
+    | nc -U -w 2 "$SOCKET" >/dev/null 2>&1 || true
+}
+
 # --- レイアウト構築(このスクリプト自身の再起動) ----------------------------
 # コールドスタート後に space を作り直す。端末が即アタッチできるよう別プロセスに
 # 切り出し、ブロックせず space をライブに生やす。
 if [ "${1:-}" = "--build-layout" ]; then
-  command -v hdrmux >/dev/null 2>&1 || exit 0
   wait_for_server || exit 0
-  # hdrmux は素の `herdr` を呼ぶ。HERDR_SOCKET_PATH で対象を main に固定する
+  # hdrmux も API も素の `herdr`/socket を叩くので、対象を main に固定する
   # (HERDR_SESSION 環境変数はセッション解決に使われない — 効くのはこれ)。
   export HERDR_SOCKET_PATH="$SOCKET"
+  # サイドバーを「要対応」だけに絞る(hdrmux の有無に関わらず毎回入れ直す)。
+  apply_agent_view
+  # 以降は hdrmux があれば space を作り直す。未導入なら空スペースのまま抜ける。
+  command -v hdrmux >/dev/null 2>&1 || exit 0
   # 「全部」: hdrmux の全プロジェクトを space にする。一部だけにしたいときは
   # ここを明示リストに置き換える(例: projects=(NeMS dotfiles))。
   projects=()
