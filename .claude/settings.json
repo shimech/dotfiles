@@ -110,6 +110,15 @@
             "command": "~/.claude/hooks/security-audit.sh"
           }
         ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/delegation-log.sh"
+          }
+        ]
       }
     ]
   },
