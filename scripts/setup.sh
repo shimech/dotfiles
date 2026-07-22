@@ -85,6 +85,10 @@ mkdir -p $HOME/.claude/commands
 for f in $WORKDIR/.claude/commands/*; do
   ln -sf $f $HOME/.claude/commands/
 done
+mkdir -p $HOME/.claude/agents
+for f in $WORKDIR/.claude/agents/*; do
+  ln -sf $f $HOME/.claude/agents/
+done
 
 ## bin
 mkdir -p $HOME/.local/bin
