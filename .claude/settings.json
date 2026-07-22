@@ -139,6 +139,5 @@
   "theme": "dark-daltonized",
   "autoCompactEnabled": false,
   "remoteControlAtStartup": true,
-  "voiceEnabled": true,
-  "model": "opus"
+  "voiceEnabled": true
 }
