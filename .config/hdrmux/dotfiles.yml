@@ -1,9 +1,0 @@
-name: dotfiles
-root: ~/works/github.com/shimech/dotfiles
-
-windows:
-  - editor:
-      layout: even-horizontal
-      panes:
-        - claude
-        - nvim .

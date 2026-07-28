@@ -38,6 +38,14 @@ find $WORKDIR/.config/nvim -type f | while read src; do
   ln -sf $src $dst
 done
 
+## ghostty
+mkdir -p $HOME/.config/ghostty
+find $WORKDIR/.config/ghostty -type f | while read src; do
+  dst=$HOME/.config/ghostty${src#$WORKDIR/.config/ghostty}
+  mkdir -p $(dirname $dst)
+  ln -sf $src $dst
+done
+
 ## tmuxinator
 mkdir -p $HOME/.config/tmuxinator
 find $WORKDIR/.config/tmuxinator -type f | while read src; do
