@@ -116,6 +116,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "~/.claude/hooks/routing-gate.sh",
+            "statusMessage": "委譲ルーティングを検査中"
+          },
+          {
+            "type": "command",
             "command": "~/.claude/hooks/delegation-log.sh"
           }
         ]
@@ -128,7 +133,6 @@
   "extraKnownMarketplaces": {},
   "language": "Japanese",
   "effortLevel": "xhigh",
-  "ultracode": true,
   "tui": "fullscreen",
   "voice": {
     "enabled": true,

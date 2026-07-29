@@ -80,6 +80,7 @@ done
 
 ## Claude Code
 ln -sf $WORKDIR/.claude/settings.json $HOME/.claude/settings.json
+ln -sf $WORKDIR/.claude/CLAUDE.md $HOME/.claude/CLAUDE.md
 mkdir -p $HOME/.claude/hooks
 for f in $WORKDIR/.claude/hooks/*; do
   ln -sf $f $HOME/.claude/hooks/

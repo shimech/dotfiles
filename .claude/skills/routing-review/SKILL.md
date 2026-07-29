@@ -18,16 +18,22 @@ description: サブエージェントへの委譲ログ(と必要なら会話 tr
 
 | agent | 実効 model | 適切なタスク |
 |---|---|---|
+| `explorer` | sonnet | ローカルのコード調査(修正しない) |
 | `implementer` | sonnet | 仕様確定の実装・機械的編集(多ファイルでも機械的なら) |
 | `heavy-implementer` | opus | 設計判断/原因調査を伴う難実装・デバッグ |
 | `researcher` | sonnet | Slack/Notion/Drive/Gmail/GitHub/Web の読み取り→要約 |
 | `test-runner` | haiku | テスト/lint/build の実行と合否要約(修正はしない) |
-| `Explore`(built-in) | メイン継承(Opus上限) | ローカルのコード調査(修正しない) |
 | `Plan`(built-in) | メイン継承 | 計画立案のみ(実装しない) |
+| `Explore` / `general-purpose`(built-in) | **禁止** | メイン継承(Opus)になるため `routing-gate.sh` が deny する |
 | メイン | opus(既定) | 設計・判断・レビュー・統合、自明な小編集 |
 
+`routing-gate.sh`(PreToolUse[Agent])が「frontmatter に `model:` を持たない agent への
+model 未指定の委譲」を deny するため、**過剰(継承による Opus 実行)は原則ここで止まっている**。
+レビュー時は、ゲートをすり抜けた誤委譲 ── 明示的に `model: "opus"` を渡したが不要だったもの、
+役割違い、そして非委譲 ── に重点を置く。
+
 **誤委譲の型:**
-- **過剰(overkill)**: 機械的で確定したタスクを heavy-implementer(opus)や opus 継承 Explore に投げている → implementer(sonnet)/researcher で足りた。
+- **過剰(overkill)**: 機械的で確定したタスクを heavy-implementer(opus)や `model: "opus"` を明示した agent に投げている → explorer / implementer(sonnet)/ test-runner(haiku)で足りた。
 - **過少(underpowered)**: 設計判断や原因調査が要るタスクを implementer(sonnet)/test-runner(haiku)に投げ、往復や失敗が発生している → heavy-implementer(opus)が適切。
 - **役割違い**: 外部読み取りを実装系に、コード修正を test-runner(不可能)に、等。
 - **非委譲(最重要)**: メインが自分で複数ファイルの実装や原因調査を長々やっている → 本来 implementer/heavy-implementer に委譲すべき(＝一番高い Opus で手を動かしている)。
