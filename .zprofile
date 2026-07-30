@@ -22,6 +22,18 @@ export VISUAL='vim'
 export PAGER='less'
 
 #
+# XDG Base Directory
+#
+
+# GUI apps (Dock/Spotlight launch) run under launchd, which does not inherit
+# the login shell's environment, so XDG_CONFIG_HOME must also be pushed into
+# the launchd environment for apps like Ghostty.app to pick it up.
+export XDG_CONFIG_HOME="$HOME/.config"
+if [[ "$OSTYPE" == darwin* ]]; then
+  launchctl setenv XDG_CONFIG_HOME "$XDG_CONFIG_HOME"
+fi
+
+#
 # Language
 #
 
