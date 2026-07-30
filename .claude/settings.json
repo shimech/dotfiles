@@ -143,5 +143,6 @@
   "theme": "dark-daltonized",
   "autoCompactEnabled": false,
   "remoteControlAtStartup": true,
-  "voiceEnabled": true
+  "voiceEnabled": true,
+  "agentPushNotifEnabled": true
 }
