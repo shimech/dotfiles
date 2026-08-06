@@ -7,6 +7,9 @@
 # wt
 .worktreerc
 
+# gsdd-worktree (.gsdd/.worktreerc + .gsdd/worktrees/)
+.gsdd/
+
 .ignore
 
 **/.claude/.cc-writes/
