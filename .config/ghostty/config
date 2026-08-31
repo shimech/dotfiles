@@ -20,4 +20,8 @@ keybind = super+d=unbind
 keybind = super+shift+d=unbind
 keybind = super+t=unbind
 keybind = super+enter=unbind
+# cmd+w での誤爆クローズ防止。unbind だと端末側に渡るだけで herdr は super+w を
+# 拾わないため、Ghostty に握り潰させる ignore を使う(cmd+shift+w も同様)。
+keybind = super+w=ignore
+keybind = super+shift+w=ignore
 keybind = ctrl+alt+enter=toggle_maximize
