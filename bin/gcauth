@@ -15,6 +15,9 @@
 #               GCAUTH_ADC        1 to also cover Application Default
 #                                 Credentials (default 1)
 #               GCAUTH_STAMP      Path to the "last verified" stamp file
+#               GCAUTH_ALLOW_LOGIN
+#                                 1 to start the browser login even when the
+#                                 caller looks non-interactive
 #
 #   Exit codes: 0 = authenticated
 #               1 = usage error, or login failed
@@ -45,6 +48,11 @@ Environment:
   GCAUTH_ADC       1 to also verify Application Default Credentials
                    (default 1; consumed by tools like cloud-sql-proxy).
   GCAUTH_STAMP     Location of the "last verified" stamp file.
+  GCAUTH_ALLOW_LOGIN
+                   1 to start the browser login even when the caller looks
+                   non-interactive (agent environment, or stdin is not a
+                   TTY). The login itself only needs a browser, so this is
+                   safe from e.g. Claude Code's `!` prompt.
 EOF
 }
 
@@ -94,9 +102,19 @@ if [ "$need_login" -eq 0 ]; then
   exit 0
 fi
 
-# 非対話環境ではログインを開始しない（ブラウザ待ちで固まるため）
-if [ ! -t 0 ] || [ ! -t 1 ]; then
-  log "認証が切れています。ターミナルで 'gcauth' を実行してください。"
+# ブラウザ同意を扱えない呼び出し元ではログインを開始しない（待ちで固まるため）。
+#   - CLAUDECODE / AI_AGENT: Claude Code などエージェントの実行環境。stdin が
+#     TTY のこともあるので env でも判定する。
+#   - stdin が TTY でない: cron / スクリプト経由。
+# stdout は見ない。`gcloud projects list | head` のように出力をパイプへ繋ぐのは
+# 対話ターミナルでの日常的な使い方で、`-t 1` を見ると誤検知して再認証できなくなる。
+# GCAUTH_ALLOW_LOGIN=1 で上書きできる。ログインはブラウザ側で完結し stdin を
+# 使わないので、Claude Code のプロンプトから `! GCAUTH_ALLOW_LOGIN=1 gcauth` と
+# 打てば会話を離れずに再認証できる。
+if [ "${GCAUTH_ALLOW_LOGIN:-0}" != "1" ] &&
+  { [ -n "${CLAUDECODE:-}" ] || [ -n "${AI_AGENT:-}" ] || [ ! -t 0 ]; }; then
+  log "認証が切れています。この環境では再認証できません。"
+  log "別のターミナルで 'gcauth' を実行してください（Claude Code からなら '! GCAUTH_ALLOW_LOGIN=1 gcauth'）。"
   exit 2
 fi
 
