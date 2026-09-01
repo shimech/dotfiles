@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+#
+# gcauth [-f|--force]
+#
+# Refresh gcloud auth lazily: only prompt to log in when the current
+# session is actually about to expire, and only when run from a
+# terminal (so scripted/non-interactive callers never block on a
+# browser login).
+#
+#   Usage:      gcauth            # re-login only if needed
+#               gcauth -f         # ignore the stamp, always check
+#
+#   Env vars:   GCAUTH_TTL_MIN    Skip the check if verified within this
+#                                 many minutes (default 60; 0 = always check)
+#               GCAUTH_ADC        1 to also cover Application Default
+#                                 Credentials (default 1)
+#               GCAUTH_STAMP      Path to the "last verified" stamp file
+#
+#   Exit codes: 0 = authenticated
+#               1 = usage error, or login failed
+#               2 = expired but this environment cannot log in
+
+set -euo pipefail
+
+TTL_MIN="${GCAUTH_TTL_MIN:-60}"
+STAMP="${GCAUTH_STAMP:-$HOME/.cache/gcauth-stamp}"
+WITH_ADC="${GCAUTH_ADC:-1}"
+
+usage() {
+  cat <<'EOF'
+Usage: gcauth [-f|--force]
+
+Re-authenticate gcloud only when the current session is close to
+expiring. Intended to be called before every gcloud invocation
+(see the gcloud() wrapper in .zshrc) without paying gcloud's
+startup cost on every call.
+
+Options:
+  -f, --force   Ignore the "last verified" stamp and check now.
+  -h, --help    Show this help and exit.
+
+Environment:
+  GCAUTH_TTL_MIN   Minutes a previous check stays valid (default 60).
+                   0 disables the stamp shortcut entirely.
+  GCAUTH_ADC       1 to also verify Application Default Credentials
+                   (default 1; consumed by tools like cloud-sql-proxy).
+  GCAUTH_STAMP     Location of the "last verified" stamp file.
+EOF
+}
+
+log() {
+  printf '[gcauth] %s\n' "$*" >&2
+}
+
+touch_stamp() {
+  mkdir -p "$(dirname "$STAMP")"
+  : >"$STAMP"
+}
+
+FORCE=0
+case "${1:-}" in
+  -f|--force) FORCE=1 ;;
+  -h|--help) usage; exit 0 ;;
+  '') ;;
+  *) usage >&2; exit 1 ;;
+esac
+
+# 直近 TTL 以内に確認済みなら、gcloud を起動せずに抜ける（ここが速さの肝）。
+# TTL_MIN=0 は「常に確認する」という指定なので、この近道自体をスキップする
+# （`find -mmin +0` は「0分より古い」＝実質「1分以上前」を意味してしまい、
+# 0 を「常に確認」として扱えないため）。
+if [ "$FORCE" -eq 0 ] && [ "$TTL_MIN" -ne 0 ] && [ -f "$STAMP" ]; then
+  stale=""
+  stale="$(find "$STAMP" -mmin "+$TTL_MIN" 2>/dev/null || true)"
+  if [ -z "$stale" ]; then
+    exit 0
+  fi
+fi
+
+# ここから先は同じプロセス内なので、.zshrc のラッパー関数ではなく
+# 素の gcloud（PATH 上の実体）を呼ぶ。bash の別プロセスから zsh 関数は見えない。
+need_login=0
+if ! gcloud auth print-access-token >/dev/null 2>&1; then
+  need_login=1
+fi
+if [ "$need_login" -eq 0 ] && [ "$WITH_ADC" = "1" ]; then
+  if ! gcloud auth application-default print-access-token >/dev/null 2>&1; then
+    need_login=1
+  fi
+fi
+
+if [ "$need_login" -eq 0 ]; then
+  touch_stamp
+  exit 0
+fi
+
+# 非対話環境ではログインを開始しない（ブラウザ待ちで固まるため）
+if [ ! -t 0 ] || [ ! -t 1 ]; then
+  log "認証が切れています。ターミナルで 'gcauth' を実行してください。"
+  exit 2
+fi
+
+log "認証が切れています。ブラウザでログインします…"
+
+use_update_adc=0
+if [ "$WITH_ADC" = "1" ]; then
+  if gcloud auth login --help 2>/dev/null | grep -q -- '--update-adc'; then
+    use_update_adc=1
+  fi
+fi
+
+if [ "$use_update_adc" -eq 1 ]; then
+  # ユーザー認証情報と ADC をまとめて更新（ブラウザ1回）
+  if ! gcloud auth login --update-adc --brief; then
+    exit 1
+  fi
+else
+  if ! gcloud auth login --brief; then
+    exit 1
+  fi
+  if [ "$WITH_ADC" = "1" ]; then
+    if ! gcloud auth application-default login; then
+      exit 1
+    fi
+  fi
+fi
+
+touch_stamp
+log "認証しました。"

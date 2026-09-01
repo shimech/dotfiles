@@ -120,3 +120,18 @@ if [ -f "$HOME/google-cloud-sdk/path.zsh.inc" ]; then . "$HOME/google-cloud-sdk/
 
 # The next line enables shell command completion for gcloud.
 if [ -f "$HOME/google-cloud-sdk/completion.zsh.inc" ]; then . "$HOME/google-cloud-sdk/completion.zsh.inc"; fi
+
+# gcloud の遅延再認証: 実行前に gcauth で認証切れを確認・更新する。
+# auth サブコマンドは素通しする（ユーザーが `gcloud auth login` を直接叩いたときに
+# gcauth が重ねて走らないようにするため）。version/help も認証不要なので素通し。
+# gcauth が未導入（setup 前など）でも gcloud が使えなくならないよう、
+# PATH 上に gcauth がある場合のみ呼び出す。
+gcloud() {
+  case "${1:-}" in
+    auth|version|help|--version|--help) command gcloud "$@"; return ;;
+  esac
+  if (( $+commands[gcauth] )); then
+    gcauth || return $?
+  fi
+  command gcloud "$@"
+}
