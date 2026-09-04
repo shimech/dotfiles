@@ -6,13 +6,16 @@
 #   1. 実効モデル                       model.display_name
 #   2. ディレクトリ@ブランチ            workspace.{current_dir,project_dir} / worktree.branch
 #   3. 文脈の残量                       context_window.*            50/20% 境で色替え
-#   4. 5時間レート制限とリセット時刻    rate_limits.five_hour.*     50/80% 境で色替え
-#      (週次は使用率 50% 以上のときだけ併記する。常に出すと横に長すぎる)
+#   4. レート制限の残量とリセット時刻   rate_limits.five_hour.*     50/20% 境で色替え
+#      (週次は残量 50% 以下のときだけ併記する。常に出すと横に長すぎる)
 #   5. PR 番号とレビュー状態            pr.{number,review_state,kind}
 #   6. 実行中のサブエージェント         agent-inflight.sh の状態ディレクトリ
 #
 # リセット時刻はカウントダウンではなく時計表示にしてある。statusline の再描画は
 # ユーザー入力や token 使用量の変化に紐づくので、残り時間表示だと止まって古くなる。
+#
+# レート制限は used_percentage しか渡ってこないため 100 - used に反転して残量で出す。
+# 文脈の残量と並ぶ数字なので、片方が使用率だと読み違える。
 #
 # bash 3.2 想定のため mapfile は使わず 1 行ずつ read する(タブ区切り + IFS では
 # 空フィールドが畳まれて列がずれるので、必ず改行区切りにする)。
@@ -47,9 +50,9 @@ json=$(cat)
     , (.context_window.context_window_size // 0)
     , ((.context_window.current_usage // {})
        | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0))
-    , (.rate_limits.five_hour.used_percentage // -1 | round)
+    , (.rate_limits.five_hour.used_percentage // -1 | if . < 0 then . else 100 - . end | round)
     , (.rate_limits.five_hour.resets_at // 0)
-    , (.rate_limits.seven_day.used_percentage // -1 | round)
+    , (.rate_limits.seven_day.used_percentage // -1 | if . < 0 then . else 100 - . end | round)
     , (.pr.number // "")
     , (.pr.review_state // "")
     , (.pr.kind // "")
@@ -110,13 +113,14 @@ fi
 
 # --- 4. レート制限 -----------------------------------------------------------
 if ((rl5 >= 0)); then
-  if ((rl5 < 50)); then color=$GREEN
-  elif ((rl5 < 80)); then color=$YELLOW
+  if ((rl5 >= 50)); then color=$GREEN
+  elif ((rl5 >= 20)); then color=$YELLOW
   else color=$RED
   fi
   rl="${color}5h ${rl5}%${RESET}"
-  if ((rl7 >= 50)); then
-    rl="${rl}${DIM}/${RESET}${YELLOW}7d ${rl7}%${RESET}"
+  if ((rl7 >= 0 && rl7 <= 50)); then
+    ((rl7 >= 20)) && c7=$YELLOW || c7=$RED
+    rl="${rl}${DIM}/${RESET}${c7}7d ${rl7}%${RESET}"
   fi
   if ((rl5_at > 0)); then
     at=$(date -r "$rl5_at" +%H:%M 2>/dev/null) || at=$(date -d "@${rl5_at}" +%H:%M 2>/dev/null) || at=""
