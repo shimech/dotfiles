@@ -18,6 +18,11 @@ auto_switch = false
 # tmux: unbind C-b / set -g prefix C-Space
 prefix = "ctrl+space"
 
+# tmux: bind d detach-client 相当は既定 prefix+q。誤爆で detach すると
+#   ウィンドウが閉じたように見えるので、素の q を潰して shift 付きへ退避。
+#   （完全に無効化するなら detach = "" でよい）
+detach = "prefix+shift+q"
+
 # tmux: bind r source-file ~/.tmux.conf  （既定 prefix+r は resize_mode なので退避）
 reload_config = "prefix+r"
 resize_mode   = "prefix+shift+r"
