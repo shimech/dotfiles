@@ -128,9 +128,18 @@
     ]
   },
   "enabledPlugins": {
-    "skill-creator@claude-plugins-official": true
+    "skill-creator@claude-plugins-official": true,
+    "claude-tag-agent@reiwatravel": true,
+    "work-agent@reiwatravel": true
   },
-  "extraKnownMarketplaces": {},
+  "extraKnownMarketplaces": {
+    "reiwatravel": {
+      "source": {
+        "source": "github",
+        "repo": "reiwa-travel/reiwatravel-claude-plugins"
+      }
+    }
+  },
   "language": "Japanese",
   "effortLevel": "xhigh",
   "tui": "fullscreen",
@@ -143,6 +152,6 @@
   "theme": "dark-daltonized",
   "autoCompactEnabled": false,
   "remoteControlAtStartup": true,
-  "voiceEnabled": true,
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "voiceEnabled": true
 }
