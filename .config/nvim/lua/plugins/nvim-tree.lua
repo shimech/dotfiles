@@ -89,6 +89,14 @@ return {
         mappings = {
           ["<space>"] = "none",
           ["q"] = "none",
+          ["Y"] = {
+            function(state)
+              local path = vim.fn.fnamemodify(state.tree:get_node():get_id(), ":p")
+              vim.fn.setreg("+", path)
+              vim.notify("Copied: " .. path)
+            end,
+            desc = "copy absolute path",
+          },
         },
       },
       default_component_configs = {
