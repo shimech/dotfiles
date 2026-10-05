@@ -83,6 +83,15 @@ width = "90%"
 height = "90%"
 description = "lazygit"
 
+# prefix+v で現在の cwd を nvim で開く（PATH の事情は lazygit と同じく zsh -ic 経由）
+[[keys.command]]
+key = "prefix+v"
+type = "popup"
+command = "zsh -ic 'nvim .'"
+width = "90%"
+height = "90%"
+description = "nvim ."
+
 [terminal]
 # tmux: 新規 window/pane は現在の cwd を継承 (-c "#{pane_current_path}") → 既定 "follow"
 new_cwd = "follow"
