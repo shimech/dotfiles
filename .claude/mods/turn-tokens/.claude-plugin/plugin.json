@@ -1,0 +1,6 @@
+{
+  "name": "turn-tokens",
+  "version": "0.1.0",
+  "description": "Show the tokens each exchange consumed as a table on the line that closes it",
+  "types": "./types/index.d.ts"
+}
