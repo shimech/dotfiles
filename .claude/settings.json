@@ -145,7 +145,7 @@
   "tui": "fullscreen",
   "env": {
     "CLAUDE_CODE_NO_FLICKER": "1",
-    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/powerline-status"
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/powerline-status:~/.claude/mods/mermaid-pane"
   },
   "voice": {
     "enabled": true,
