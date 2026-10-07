@@ -81,7 +81,6 @@ done
 ## Claude Code
 ln -sf $WORKDIR/.claude/settings.json $HOME/.claude/settings.json
 ln -sf $WORKDIR/.claude/CLAUDE.md $HOME/.claude/CLAUDE.md
-ln -sf $WORKDIR/.claude/statusline.sh $HOME/.claude/statusline.sh
 mkdir -p $HOME/.claude/hooks
 for f in $WORKDIR/.claude/hooks/*; do
   ln -sf $f $HOME/.claude/hooks/
@@ -90,6 +89,12 @@ mkdir -p $HOME/.claude/skills
 for d in $WORKDIR/.claude/skills/*/; do
   name=$(basename $d)
   ln -sfn $d $HOME/.claude/skills/$name
+done
+# mods (function-hook plugins) load via CLAUDE_CODE_PLUGIN_DIRS in settings.json
+mkdir -p $HOME/.claude/mods
+for d in $WORKDIR/.claude/mods/*/; do
+  name=$(basename $d)
+  ln -sfn $d $HOME/.claude/mods/$name
 done
 mkdir -p $HOME/.claude/commands
 for f in $WORKDIR/.claude/commands/*; do

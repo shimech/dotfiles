@@ -1,0 +1,6 @@
+{
+  "name": "powerline-status",
+  "version": "0.1.0",
+  "description": "Powerline-style segments (model, dir, branch, context, rate limits) above the prompt",
+  "types": "./types/index.d.ts"
+}
