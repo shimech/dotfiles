@@ -1,4 +1,9 @@
 {
+  "env": {
+    "CLAUDE_CODE_NO_FLICKER": "1",
+    "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1",
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/powerline-status:~/.claude/mods/mermaid-pane:~/.claude/mods/turn-tokens:~/.claude/mods/quote-selection"
+  },
   "permissions": {
     "allow": [
       "Read",
@@ -130,7 +135,10 @@
   "enabledPlugins": {
     "skill-creator@claude-plugins-official": true,
     "claude-tag-agent@reiwatravel": true,
-    "work-agent@reiwatravel": true
+    "work-agent@reiwatravel": true,
+    "newt-review-direction@newt-claude-code-plugins": true,
+    "dev-agent@reiwatravel": true,
+    "tour-agent@reiwatravel": true
   },
   "extraKnownMarketplaces": {
     "reiwatravel": {
@@ -138,16 +146,17 @@
         "source": "github",
         "repo": "reiwa-travel/reiwatravel-claude-plugins"
       }
+    },
+    "newt-claude-code-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "reiwa-travel/newt-code-agent"
+      }
     }
   },
   "language": "Japanese",
   "effortLevel": "xhigh",
   "tui": "fullscreen",
-  "env": {
-    "CLAUDE_CODE_NO_FLICKER": "1",
-    "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1",
-    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/powerline-status:~/.claude/mods/mermaid-pane:~/.claude/mods/turn-tokens:~/.claude/mods/quote-selection"
-  },
   "voice": {
     "enabled": true,
     "mode": "hold"
