@@ -5,23 +5,25 @@
 # wt remote [<query>] [--fetch]
 # wt cleanup [<branch>]
 #
-# Create or enter a git worktree at <repo>/.claude/worktrees/<branch>,
-# sync gitignored files from the source checkout, run per-repo env setup,
-# and launch tmux window(s) for the worktree.
+# Create, enter, or remove a git worktree at <WT_WORKTREE_DIR>/<branch>
+# (default: <repo>/.worktrees/<branch>) and run the matching per-repo hook.
 #
-# `wt attach` selects an existing worktree (fzf if no arg) and only runs
-# the tmux hook — no sync, no env setup.
-#
-# `wt cleanup` removes an existing worktree (fzf if no arg). The primary
-# working tree is excluded from the list.
-#
-# Per-repo policy lives in <repo>/.worktreerc (shell script).
+# wt itself only manages worktrees and syncs files. Everything else —
+# installing deps, opening terminal windows, dropping branch-scoped DBs — is
+# repo policy and lives in <repo>/.worktreerc (a shell script sourced by wt).
 # That file may define:
-#   WT_SYNC_PATHS=(...)   paths relative to repo root to rsync into the worktree
-#   wt_env_setup()        commands run with cwd = worktree
-#   wt_tmux_windows()     tmux commands creating windows; $WT_PATH / $WT_BRANCH available
-#   wt_cleanup()          commands run AFTER `wt cleanup` removes the worktree;
-#                         $WT_REPO_ROOT / $WT_PATH / $WT_BRANCH available
+#   WT_WORKTREE_DIR=...  where new worktrees go; relative to repo root unless
+#                        absolute (~ allowed). Default: .worktrees.
+#                        Also settable from the environment.
+#   WT_SYNC_PATHS=(...)  paths relative to repo root, rsync'd into a NEW worktree
+#   wt_create()          once, after a new worktree is created and synced
+#                        (`wt <branch>`, `wt remote`); cwd = worktree
+#   wt_attach()          every time a worktree is entered: right after
+#                        wt_create, on `wt attach`, and on `wt <branch>` for a
+#                        worktree that already exists; cwd = worktree
+#   wt_cleanup()         after `wt cleanup` removes the worktree; cwd = repo root
+#
+# Hooks see $WT_REPO_ROOT, $WT_SOURCE, $WT_PATH and $WT_BRANCH.
 
 set -euo pipefail
 
@@ -33,18 +35,29 @@ Usage: wt <branch> [--from <base>]
        wt cleanup [<branch>]
 
 Arguments:
-  <branch>           Branch name to create or enter a worktree for.
+  <branch>           Branch to create a worktree for, then run wt_create and
+                     wt_attach. If the branch is already checked out in a
+                     worktree (wherever it is), behaves like `wt attach <branch>`.
   --from <base>      Base ref for a new branch. Defaults to current HEAD.
 
 Subcommands:
   attach [<branch>]  Select an existing worktree (fzf if no arg) and run
-                     the tmux hook. Skips file sync and env setup.
-  remote [<query>]   Pick a remote-tracking branch with fzf and create a
-                     local branch that tracks it, then set up a worktree.
+                     wt_attach.
+  remote [<query>]   Pick a remote-tracking branch with fzf, create a local
+                     branch tracking it, then proceed like `wt <branch>`.
                      --fetch runs `git fetch --all --prune` first.
-  cleanup [<branch>] Remove an existing worktree (fzf if no arg). The
-                     primary working tree is excluded. The branch itself
-                     is left intact.
+  cleanup [<branch>] Remove an existing worktree (fzf if no arg), then run
+                     wt_cleanup. The primary working tree is excluded. The
+                     branch itself is left intact.
+
+New worktrees go in <WT_WORKTREE_DIR>/<branch with / -> ->, where
+WT_WORKTREE_DIR defaults to .worktrees (relative to the repo root).
+Set it in <repo>/.worktreerc or the environment to change it.
+
+Per-repo hooks are defined in <repo>/.worktreerc:
+  wt_create   once, after a new worktree is created and synced
+  wt_attach   every time a worktree is entered (including right after create)
+  wt_cleanup  after a worktree is removed
 EOF
 }
 
@@ -69,6 +82,23 @@ resolve_repo() {
   REPO_NAME="$(basename "$WT_REPO_ROOT")"
 }
 
+# Directory new worktrees go in: WT_WORKTREE_DIR, resolved against the repo
+# root unless absolute.
+worktree_dir() {
+  local dir="${WT_WORKTREE_DIR:-.worktrees}"
+  dir="${dir/#\~/$HOME}"
+  [[ "$dir" == /* ]] || dir="$WT_REPO_ROOT/$dir"
+  printf '%s' "${dir%/}"
+}
+
+# set_target <branch> [<path>] — path defaults to <worktree_dir>/<sanitized>.
+set_target() {
+  WT_BRANCH="$1"
+  SANITIZED="${WT_BRANCH//\//-}"   # feat/foo -> feat-foo
+  WT_PATH="${2:-$(worktree_dir)/$SANITIZED}"
+  export WT_REPO_ROOT WT_SOURCE WT_PATH WT_BRANCH
+}
+
 load_rc() {
   WT_SYNC_PATHS=()
   WT_RC="$WT_REPO_ROOT/.worktreerc"
@@ -77,61 +107,82 @@ load_rc() {
     # shellcheck disable=SC1090
     source "$WT_RC"
   else
-    log "no .worktreerc — using defaults"
+    log "no .worktreerc — no hooks to run"
   fi
 }
 
-launch_tmux() {
-  # Inside a herdr session, drive herdr directly — skip all tmux scaffolding.
-  # wt_tmux_windows (per-repo hook) is expected to issue herdr commands here.
-  if [[ -n "${HERDR_SESSION:-}" ]] && command -v herdr >/dev/null 2>&1; then
-    if declare -F wt_tmux_windows >/dev/null 2>&1; then
-      log "running wt_tmux_windows in current herdr session"
-      (cd "$WT_PATH" && wt_tmux_windows)
-    else
-      log "creating herdr workspace for $WT_BRANCH"
-      herdr workspace create --cwd "$WT_PATH" --label "[$REPO_NAME] $WT_BRANCH" --focus >/dev/null 2>&1 || true
-    fi
-    return 0
-  fi
+has_hook() {
+  declare -F "$1" >/dev/null 2>&1
+}
 
-  if ! command -v tmux >/dev/null 2>&1; then
-    log "tmux not found — skipping window launch"
-    return 0
-  fi
+# run_hook <name> — run a .worktreerc hook with cwd = worktree, if defined.
+run_hook() {
+  has_hook "$1" || return 0
+  log "running $1"
+  (cd "$WT_PATH" && "$1")
+}
 
-  if declare -F wt_tmux_windows >/dev/null 2>&1; then
-    if [[ -n "${TMUX:-}" ]]; then
-      log "running wt_tmux_windows in current tmux session"
-      wt_tmux_windows
-    else
-      local session="wt-$REPO_NAME-$SANITIZED"
-      if ! tmux has-session -t "$session" 2>/dev/null; then
-        log "starting tmux session '$session' and running wt_tmux_windows"
-        # Create a detached session we can target; user hook adds real windows.
-        tmux new-session -d -s "$session" -c "$WT_PATH"
-        # Mark first window so users can choose to kill it if they create their own.
-        tmux rename-window -t "$session:0" "wt-init"
-      fi
-      # Target the session even without $TMUX set so `tmux new-window` lands there.
-      (cd "$WT_PATH" && wt_tmux_windows)
-      tmux attach -t "$session"
-    fi
+branch_exists() {
+  git -C "$WT_REPO_ROOT" show-ref --verify --quiet "refs/heads/$1"
+}
+
+# worktree_of <branch> — path of the worktree that has <branch> checked out,
+# wherever it lives (e.g. under an older WT_WORKTREE_DIR). Empty if none.
+worktree_of() {
+  list_worktrees | awk -F'\t' -v b="$1" '$2 == b && !found { print $1; found = 1 }'
+}
+
+# list_worktrees [<path-to-exclude>] — prints "<path>\t<branch>" per worktree.
+list_worktrees() {
+  git -C "$WT_REPO_ROOT" worktree list --porcelain | awk -v skip="${1:-}" '
+    /^worktree / { wt = substr($0, 10); next }
+    /^branch / {
+      if (skip != "" && wt == skip) next
+      b = $2; sub("refs/heads/", "", b)
+      printf "%s\t%s\n", wt, b
+    }
+  '
+}
+
+# select_worktree <list> <query> <fzf-prompt> — sets the target worktree.
+select_worktree() {
+  local list="$1" query="$2" prompt="$3" selection
+  if [[ -n "$query" ]]; then
+    selection=$(printf '%s\n' "$list" | awk -F'\t' -v b="$query" '$2 == b { print; exit }')
+    [[ -n "$selection" ]] || die "no worktree found for branch: $query"
   else
-    local window_name="[$REPO_NAME] $WT_BRANCH"
-    if [[ -n "${TMUX:-}" ]]; then
-      log "creating tmux window in current session"
-      tmux new-window -n "$window_name" -c "$WT_PATH"
-    else
-      local session="wt-$REPO_NAME-$SANITIZED"
-      log "starting tmux session '$session'"
-      if tmux has-session -t "$session" 2>/dev/null; then
-        tmux attach -t "$session"
-      else
-        tmux new-session -s "$session" -n "$window_name" -c "$WT_PATH"
-      fi
-    fi
+    command -v fzf >/dev/null 2>&1 || die "fzf required for interactive selection"
+    selection=$(printf '%s\n' "$list" | fzf --with-nth=2 --delimiter=$'\t' --prompt="$prompt") || exit 0
+    [[ -n "$selection" ]] || exit 0
   fi
+  set_target "${selection#*$'\t'}" "${selection%%$'\t'*}"
+}
+
+sync_paths() {
+  [[ ${#WT_SYNC_PATHS[@]} -gt 0 ]] || return 0
+  log "syncing ${#WT_SYNC_PATHS[@]} path(s) into worktree"
+  local rel
+  for rel in "${WT_SYNC_PATHS[@]}"; do
+    if [[ ! -e "$WT_SOURCE/$rel" ]]; then
+      log "  skip (missing): $rel"
+      continue
+    fi
+    log "  sync: $rel"
+    (cd "$WT_SOURCE" && rsync -a --relative "$rel" "$WT_PATH/")
+  done
+}
+
+# --- Shared: after a worktree is entered / newly created ------------------
+attach_worktree() {
+  run_hook wt_attach
+  log "done — worktree at $WT_PATH"
+}
+
+finalize_new_worktree() {
+  sync_paths
+  run_hook wt_create
+  run_hook wt_attach
+  log "done — worktree at $WT_PATH"
 }
 
 # --- Subcommand: attach ---------------------------------------------------
@@ -148,112 +199,56 @@ cmd_attach() {
   done
 
   resolve_repo
+  load_rc
 
   local list
-  list=$(git -C "$WT_REPO_ROOT" worktree list --porcelain | awk '
-    /^worktree / { wt = substr($0, 10); next }
-    /^branch / {
-      b = $2; sub("refs/heads/", "", b);
-      printf "%s\t%s\n", wt, b
-    }
-  ')
+  list=$(list_worktrees)
   [[ -n "$list" ]] || die "no worktrees found"
-
-  local selection
-  if [[ -n "$query" ]]; then
-    selection=$(printf '%s\n' "$list" | awk -F'\t' -v b="$query" '$2 == b { print; exit }')
-    [[ -n "$selection" ]] || die "no worktree found for branch: $query"
-  else
-    command -v fzf >/dev/null 2>&1 || die "fzf required for interactive selection"
-    selection=$(printf '%s\n' "$list" | fzf --with-nth=2 --delimiter=$'\t' --prompt='worktree> ') || exit 0
-    [[ -n "$selection" ]] || exit 0
-  fi
-
-  WT_PATH=$(printf '%s' "$selection" | cut -f1)
-  WT_BRANCH=$(printf '%s' "$selection" | cut -f2)
-  SANITIZED="${WT_BRANCH//\//-}"
-  export WT_REPO_ROOT WT_PATH WT_BRANCH
+  select_worktree "$list" "$query" 'worktree> '
 
   log "attaching to worktree '$WT_BRANCH' at $WT_PATH"
-  load_rc
-  launch_tmux
-  log "done — worktree at $WT_PATH"
+  attach_worktree
 }
 
 # --- Subcommand: create (default) -----------------------------------------
 cmd_create() {
-  local BRANCH="" BASE=""
+  local branch="" base=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       -h|--help) usage; exit 0 ;;
-      --from) BASE="${2:-}"; shift 2 ;;
+      --from) base="${2:-}"; shift 2 ;;
       -*) die "unknown option: $1" ;;
       *)
-        [[ -n "$BRANCH" ]] && die "too many positional arguments"
-        BRANCH="$1"; shift ;;
+        [[ -n "$branch" ]] && die "too many positional arguments"
+        branch="$1"; shift ;;
     esac
   done
-  [[ -n "$BRANCH" ]] || { usage; exit 1; }
+  [[ -n "$branch" ]] || { usage; exit 1; }
 
   resolve_repo
-
-  # Sanitize branch for a filesystem path: feat/foo -> feat-foo
-  SANITIZED="${BRANCH//\//-}"
-  WT_PATH="$WT_REPO_ROOT/.claude/worktrees/$SANITIZED"
-  WT_BRANCH="$BRANCH"
-  export WT_REPO_ROOT WT_SOURCE WT_PATH WT_BRANCH
-
-  branch_exists() {
-    git -C "$WT_REPO_ROOT" show-ref --verify --quiet "refs/heads/$1"
-  }
-
-  worktree_exists() {
-    git -C "$WT_REPO_ROOT" worktree list --porcelain \
-      | awk '/^worktree /{print $2}' \
-      | grep -Fxq "$WT_PATH"
-  }
-
-  if worktree_exists; then
-    log "worktree already exists at $WT_PATH — reusing"
-  else
-    mkdir -p "$(dirname "$WT_PATH")"
-    if branch_exists "$BRANCH"; then
-      log "checking out existing branch '$BRANCH' at $WT_PATH"
-      git -C "$WT_REPO_ROOT" worktree add "$WT_PATH" "$BRANCH"
-    else
-      local BASE_REF="${BASE:-HEAD}"
-      log "creating new branch '$BRANCH' from '$BASE_REF' at $WT_PATH"
-      git -C "$WT_REPO_ROOT" worktree add -b "$BRANCH" "$WT_PATH" "$BASE_REF"
-    fi
-  fi
-
-  finalize_worktree
-}
-
-# --- Shared: finalize (rc load, sync, env, tmux) --------------------------
-finalize_worktree() {
   load_rc
 
-  if [[ ${#WT_SYNC_PATHS[@]} -gt 0 ]]; then
-    log "syncing ${#WT_SYNC_PATHS[@]} path(s) into worktree"
-    for rel in "${WT_SYNC_PATHS[@]}"; do
-      local src="$WT_SOURCE/$rel"
-      if [[ ! -e "$src" ]]; then
-        log "  skip (missing): $rel"
-        continue
-      fi
-      log "  sync: $rel"
-      (cd "$WT_SOURCE" && rsync -a --relative "$rel" "$WT_PATH/")
-    done
+  local existing
+  existing="$(worktree_of "$branch")"
+  if [[ -n "$existing" ]]; then
+    set_target "$branch" "$existing"
+    log "worktree for '$WT_BRANCH' already exists at $WT_PATH — attaching"
+    attach_worktree
+    return
   fi
 
-  if declare -F wt_env_setup >/dev/null 2>&1; then
-    log "running wt_env_setup"
-    (cd "$WT_PATH" && wt_env_setup)
+  set_target "$branch"
+  mkdir -p "$(dirname "$WT_PATH")"
+  if branch_exists "$WT_BRANCH"; then
+    log "checking out existing branch '$WT_BRANCH' at $WT_PATH"
+    git -C "$WT_REPO_ROOT" worktree add "$WT_PATH" "$WT_BRANCH"
+  else
+    local base_ref="${base:-HEAD}"
+    log "creating new branch '$WT_BRANCH' from '$base_ref' at $WT_PATH"
+    git -C "$WT_REPO_ROOT" worktree add -b "$WT_BRANCH" "$WT_PATH" "$base_ref"
   fi
 
-  launch_tmux
-  log "done — worktree at $WT_PATH"
+  finalize_new_worktree
 }
 
 # --- Subcommand: remote ---------------------------------------------------
@@ -273,6 +268,7 @@ cmd_remote() {
   command -v fzf >/dev/null 2>&1 || die "fzf required for interactive selection"
 
   resolve_repo
+  load_rc
 
   if [[ $do_fetch -eq 1 ]]; then
     log "fetching all remotes"
@@ -289,28 +285,29 @@ cmd_remote() {
   [[ -n "$selection" ]] || exit 0
 
   # selection like "origin/feat/foo" → strip the first segment (remote name).
-  local BRANCH="${selection#*/}"
-  [[ -n "$BRANCH" && "$BRANCH" != "$selection" ]] || die "unexpected ref: $selection"
+  local branch="${selection#*/}"
+  [[ -n "$branch" && "$branch" != "$selection" ]] || die "unexpected ref: $selection"
 
-  SANITIZED="${BRANCH//\//-}"
-  WT_PATH="$WT_REPO_ROOT/.claude/worktrees/$SANITIZED"
-  WT_BRANCH="$BRANCH"
-  export WT_REPO_ROOT WT_SOURCE WT_PATH WT_BRANCH
-
-  if git -C "$WT_REPO_ROOT" worktree list --porcelain \
-      | awk '/^worktree /{print $2}' | grep -Fxq "$WT_PATH"; then
-    log "worktree already exists at $WT_PATH — reusing"
-  elif git -C "$WT_REPO_ROOT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
-    log "local branch '$BRANCH' already exists — checking out at $WT_PATH"
-    mkdir -p "$(dirname "$WT_PATH")"
-    git -C "$WT_REPO_ROOT" worktree add "$WT_PATH" "$BRANCH"
-  else
-    log "creating worktree tracking '$selection' at $WT_PATH"
-    mkdir -p "$(dirname "$WT_PATH")"
-    git -C "$WT_REPO_ROOT" worktree add --track -b "$BRANCH" "$WT_PATH" "$selection"
+  local existing
+  existing="$(worktree_of "$branch")"
+  if [[ -n "$existing" ]]; then
+    set_target "$branch" "$existing"
+    log "worktree for '$WT_BRANCH' already exists at $WT_PATH — attaching"
+    attach_worktree
+    return
   fi
 
-  finalize_worktree
+  set_target "$branch"
+  mkdir -p "$(dirname "$WT_PATH")"
+  if branch_exists "$WT_BRANCH"; then
+    log "local branch '$WT_BRANCH' already exists — checking out at $WT_PATH"
+    git -C "$WT_REPO_ROOT" worktree add "$WT_PATH" "$WT_BRANCH"
+  else
+    log "creating worktree tracking '$selection' at $WT_PATH"
+    git -C "$WT_REPO_ROOT" worktree add --track -b "$WT_BRANCH" "$WT_PATH" "$selection"
+  fi
+
+  finalize_new_worktree
 }
 
 # --- Subcommand: cleanup --------------------------------------------------
@@ -327,44 +324,21 @@ cmd_cleanup() {
   done
 
   resolve_repo
+  load_rc
 
   local list
-  list=$(git -C "$WT_REPO_ROOT" worktree list --porcelain | awk -v primary="$WT_REPO_ROOT" '
-    /^worktree / { wt = substr($0, 10); next }
-    /^branch / {
-      if (wt == primary) next
-      b = $2; sub("refs/heads/", "", b);
-      printf "%s\t%s\n", wt, b
-    }
-  ')
+  list=$(list_worktrees "$WT_REPO_ROOT")
   [[ -n "$list" ]] || die "no removable worktrees found"
+  select_worktree "$list" "$query" 'cleanup> '
 
-  local selection
-  if [[ -n "$query" ]]; then
-    selection=$(printf '%s\n' "$list" | awk -F'\t' -v b="$query" '$2 == b { print; exit }')
-    [[ -n "$selection" ]] || die "no worktree found for branch: $query"
-  else
-    command -v fzf >/dev/null 2>&1 || die "fzf required for interactive selection"
-    selection=$(printf '%s\n' "$list" | fzf --with-nth=2 --delimiter=$'\t' --prompt='cleanup> ') || exit 0
-    [[ -n "$selection" ]] || exit 0
-  fi
-
-  local target_path target_branch
-  target_path=$(printf '%s' "$selection" | cut -f1)
-  target_branch=$(printf '%s' "$selection" | cut -f2)
-
-  log "removing worktree '$target_branch' at $target_path"
-  git -C "$WT_REPO_ROOT" worktree remove "$target_path"
+  log "removing worktree '$WT_BRANCH' at $WT_PATH"
+  git -C "$WT_REPO_ROOT" worktree remove "$WT_PATH"
   git -C "$WT_REPO_ROOT" worktree prune
 
-  WT_PATH="$target_path"
-  WT_BRANCH="$target_branch"
-  export WT_REPO_ROOT WT_PATH WT_BRANCH
-
-  load_rc
-  if declare -F wt_cleanup >/dev/null 2>&1; then
+  if has_hook wt_cleanup; then
     log "running wt_cleanup"
-    wt_cleanup || log "wt_cleanup returned non-zero (ignored)"
+    # $WT_PATH is gone by now, so the hook runs from the repo root.
+    (cd "$WT_REPO_ROOT" && wt_cleanup) || log "wt_cleanup returned non-zero (ignored)"
   fi
 
   log "done"

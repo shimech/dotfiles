@@ -1,50 +1,58 @@
 ---
 name: wt
-description: Use when the user wants to create a git worktree, set up a `.worktreerc` for a repo, sync gitignored files (like `.env`) into a worktree, or launch tmux windows tied to a branch. Triggers on phrases like "make a worktree", "set up wt for this repo", "sync .env to the worktree", "add a tmux layout for my branch", "create .worktreerc".
+description: Use when the user wants to create, attach to, or clean up a git worktree with `wt`, set up or edit a repo's `.worktreerc` (wt_create / wt_attach / wt_cleanup hooks), or sync gitignored files (like `.env`) into a worktree. Triggers on phrases like "make a worktree", "set up wt for this repo", "sync .env to the worktree", "what should happen when I attach", "create .worktreerc".
 ---
 
-# wt — per-branch worktree + env setup + tmux launcher
+# wt — per-branch worktree + per-repo hooks
 
 `wt` is a shell command installed from this dotfiles repo at `bin/wt`
-(symlinked to `~/.local/bin/wt`). It wraps `git worktree add` with:
+(symlinked to `~/.local/bin/wt`). It wraps `git worktree add/remove` with:
 
-1. Fixed path convention — `<repo-root>/.claude/worktrees/<sanitized-branch>`
-2. Sync of gitignored files (e.g. `.env`) from the primary checkout into the worktree
-3. Per-repo environment setup (e.g. `mise install`, `pnpm install`)
-4. tmux window launch (current session if inside tmux, new session otherwise)
+1. Path convention — `<WT_WORKTREE_DIR>/<sanitized-branch>`, where `WT_WORKTREE_DIR`
+   defaults to `<repo-root>/.worktrees` (e.g. `feat/foo` → `.worktrees/feat-foo`)
+2. Sync of gitignored files (e.g. `.env`) from the current checkout into a new worktree
+3. Per-repo hooks for each lifecycle event: create / attach / cleanup
 
-The `wt` command itself is generic. All repo-specific policy lives in a single
-file per repo: `<repo-root>/.worktreerc` (a shell script sourced by `wt`).
-Globally gitignored via `.config/git/ignore`.
+`wt` itself is generic: it only manages worktrees and syncs files. Everything
+else — installing deps, opening terminal windows/workspaces, starting services,
+dropping branch-scoped DBs — is repo policy and lives in a single file per repo:
+`<repo-root>/.worktreerc` (a shell script sourced by `wt`). Globally gitignored
+via `.config/git/ignore`.
 
 ## Invocation
 
 ```sh
-wt <branch>                 # new branch from HEAD, or jump to existing worktree
+wt <branch>                 # new branch from HEAD → create + attach
 wt <branch> --from main     # new branch based on main
-wt attach                   # fzf over existing worktrees, run only the tmux hook
+wt <branch>                 # (worktree already exists) → attach only
+wt attach                   # fzf over existing worktrees → attach
 wt attach <branch>          # direct-select an existing worktree by branch
-wt cleanup                  # fzf over existing worktrees and remove the chosen one
+wt remote [--fetch]         # fzf over remote branches → tracking branch → create + attach
+wt cleanup                  # fzf over worktrees → remove → cleanup hook
 wt cleanup <branch>         # remove the worktree for <branch>
 wt-switch                   # fzf over existing branches, then wt
 ```
 
-Idempotent: running `wt <branch>` a second time just reuses the existing worktree.
+## Lifecycle
 
-`wt attach` is the lightweight form for jumping back into a worktree you
-already set up. It skips `WT_SYNC_PATHS` and `wt_env_setup` and only runs
-`wt_tmux_windows` (or the default single-window fallback), using the selected
-worktree's path as the cwd.
+| Command | git | sync | hooks |
+|---|---|---|---|
+| `wt <branch>` / `wt remote` (new) | `worktree add` | `WT_SYNC_PATHS` | `wt_create` → `wt_attach` |
+| `wt <branch>` (exists) / `wt attach` | — | — | `wt_attach` |
+| `wt cleanup` | `worktree remove` + `prune` | — | `wt_cleanup` |
+
+If a hook isn't defined, that step is skipped. With no `.worktreerc` at all,
+`wt` just creates/removes the worktree and prints its path.
 
 ## Per-repo config: `.worktreerc`
 
-Four optional hooks. `.worktreerc` is a shell script (no extension); `wt`
-sources it after creating the worktree but before syncing / env setup / tmux.
-For `wt cleanup`, it is sourced after the worktree is removed, then `wt_cleanup`
-is invoked.
-
 ```bash
-# Paths relative to the repo root to rsync into the new worktree.
+# Where new worktrees go. Relative to the repo root unless absolute; `~` and
+# $REPO_NAME work. Default: .worktrees. The environment can also set it
+# (an assignment here wins unless written as "${WT_WORKTREE_DIR:-...}").
+# WT_WORKTREE_DIR="$HOME/worktrees/$REPO_NAME"
+
+# Paths relative to the repo root to rsync into a NEW worktree.
 # Usually gitignored files that dev needs (env, local settings).
 WT_SYNC_PATHS=(
   ".env"
@@ -52,46 +60,43 @@ WT_SYNC_PATHS=(
   ".claude/settings.local.json"
 )
 
-# Runs with cwd = the new worktree directory.
-wt_env_setup() {
+# Once, after a new worktree is created and synced. cwd = the worktree.
+# The expensive, one-time part: install deps, provision branch-scoped DBs.
+wt_create() {
   mise install
   pnpm install
 }
 
-# Runs with these vars available:
-#   $WT_PATH       absolute path of the new worktree
-#   $WT_BRANCH     branch name (unsanitized, e.g. feat/foo)
-#   $WT_REPO_ROOT  primary working tree root
-# Inside tmux: windows are added to the current session.
-# Outside tmux: `wt` starts a "wt-<repo>-<sanitized>" session first, then
-# calls this function targeting that session.
-wt_tmux_windows() {
-  tmux new-window -n "[api] $WT_BRANCH" -c "$WT_PATH"
-  tmux send-keys "claude" C-m
-
-  tmux new-window -n "[api][dash] $WT_BRANCH" -c "$WT_PATH"
-  tmux send-keys "colima-start && pnpm run docker:db" C-m
+# Every time the worktree is entered: right after wt_create, on `wt attach`,
+# and on `wt <branch>` for an existing worktree. cwd = the worktree.
+# Cheap and repeatable: open terminal windows/workspaces, start services.
+wt_attach() {
+  # e.g. open a window/workspace in whatever terminal multiplexer the repo uses
+  :
 }
 
-# Runs AFTER `wt cleanup` removes the worktree (no cwd guarantee).
-# Use this to drop branch-scoped resources that wt_env_setup created
-# (databases, caches, etc.) and to delete the local branch if desired.
-# Same env vars as wt_tmux_windows: $WT_PATH / $WT_BRANCH / $WT_REPO_ROOT.
-# Note: $WT_PATH points to the now-removed directory — don't `cd` there.
+# After `wt cleanup` removes the worktree. cwd = the repo root
+# ($WT_PATH points to the now-removed directory — don't `cd` there).
+# Drop what wt_create provisioned and close what wt_attach opened.
+# A non-zero exit is logged and ignored.
 wt_cleanup() {
-  # e.g. drop a branch-scoped test DB
   docker exec -i mydb mysql -u root -e "DROP DATABASE IF EXISTS testing_${WT_BRANCH//\//_};"
-
-  # delete the local branch (worktree is already gone, so -D is safe)
-  git -C "$WT_REPO_ROOT" branch -D "$WT_BRANCH" 2>/dev/null || true
+  git -C "$WT_REPO_ROOT" branch -d "$WT_BRANCH" || true   # merged only; unmerged work is kept
 }
 ```
 
-If a hook isn't defined, `wt` falls back:
-- No `WT_SYNC_PATHS` → nothing is synced
-- No `wt_env_setup` → no setup step
-- No `wt_tmux_windows` → one window named `[<repo>] <branch>` at `$WT_PATH`
-- No `wt_cleanup` → only `git worktree remove` + `git worktree prune` run
+Variables available to every hook:
+
+| Var | Meaning |
+|---|---|
+| `$WT_PATH` | absolute path of the worktree |
+| `$WT_BRANCH` | branch name (unsanitized, e.g. `feat/foo`) |
+| `$WT_REPO_ROOT` | primary working tree root |
+| `$WT_SOURCE` | checkout `wt` was run from (sync source) |
+| `$REPO_NAME` | basename of `$WT_REPO_ROOT` |
+| `$SANITIZED` | branch with `/` → `-` (e.g. `feat-foo`) |
+
+`wt_create` / `wt_attach` run under `set -e` — a failing command aborts `wt`.
 
 ## Common tasks
 
@@ -99,8 +104,9 @@ If a hook isn't defined, `wt` falls back:
 
 1. Read `.gitignore` and the user's workflow docs to find which gitignored
    files are needed for dev (commonly `.env`, `.env.local`, `.envrc`,
-   `.claude/settings.local.json`, IDE-local configs).
-2. Detect the package manager / runtime manager from files in the repo:
+   `.claude/settings.local.json`, IDE-local configs) → `WT_SYNC_PATHS`.
+2. Detect the package manager / runtime manager from files in the repo →
+   `wt_create`:
    - `mise.toml` / `.tool-versions` → `mise install`
    - `pnpm-lock.yaml` → `pnpm install`
    - `yarn.lock` → `yarn install`
@@ -108,10 +114,11 @@ If a hook isn't defined, `wt` falls back:
    - `go.mod` → `go mod download`
    - `Gemfile` → `bundle install`
    - `requirements.txt` / `pyproject.toml` → ask the user, Python setup varies
-3. Ask the user what tmux layout they want (single window? multi-window like
-   NeMS.yml does with editor + dashboard?).
-4. Ask whether `wt cleanup` should also drop branch-scoped resources
-   (test DBs, caches) and/or delete the local branch — those go in `wt_cleanup`.
+3. Ask the user what should happen every time they enter the worktree
+   (open which windows/workspaces, start which services) → `wt_attach`.
+4. Ask whether `wt cleanup` should drop branch-scoped resources (test DBs,
+   caches), close what `wt_attach` opened, and/or delete the local branch
+   → `wt_cleanup`.
 5. Write `<repo>/.worktreerc` with the relevant hooks.
 6. Remind the user the file is gitignored globally (so no commit needed).
 
@@ -119,56 +126,36 @@ If a hook isn't defined, `wt` falls back:
 
 Edit `WT_SYNC_PATHS` in `<repo>/.worktreerc`. Paths are relative
 to the repo root. Directories work too (rsync -a --relative preserves the
-tree). If the path doesn't exist at sync time, it's silently skipped.
+tree). If the path doesn't exist at sync time, it's skipped. Sync runs only
+when a worktree is newly created, not on attach.
 
 ### "Worktree already exists error"
 
-`wt` reuses existing worktrees by design. If you hit a real conflict
-(stale worktree, dangling lock), use `wt cleanup` (fzf-select) or clean
-up manually:
+`wt <branch>` attaches to an existing worktree by design. If you hit a real
+conflict (stale worktree, dangling lock), use `wt cleanup` or clean up manually:
 
 ```sh
 wt cleanup                                         # fzf → remove a worktree
 wt cleanup <branch>                                # remove by branch name
 git worktree list                                  # see what's registered
-git worktree remove <repo>/.claude/worktrees/<x>   # remove a worktree
+git worktree remove <WT_WORKTREE_DIR>/<x>          # remove a worktree
 git worktree prune                                 # drop stale references
 ```
 
-`wt cleanup` removes the worktree directory and prunes stale refs, then
-runs the repo's `wt_cleanup` hook if defined. By default the branch itself
-is left in place — define `wt_cleanup` (or run `git branch -d <branch>`
-manually) to also delete it.
-
-### "I want tmuxinator-style multi-window output"
-
-`wt_tmux_windows` can do anything `tmux` supports. For layouts similar to
-`~/.config/tmuxinator/NeMS.yml`:
-
-```bash
-wt_tmux_windows() {
-  local base="[repo] $WT_BRANCH"
-
-  tmux new-window -n "$base" -c "$WT_PATH"
-  tmux split-window -h -t "$base" -c "$WT_PATH"
-  tmux split-window -v -t "$base" -c "$WT_PATH"
-  tmux send-keys -t "$base.0" "claude" C-m
-  tmux send-keys -t "$base.1" "vim ." C-m
-
-  tmux new-window -n "[repo][dash] $WT_BRANCH" -c "$WT_PATH"
-  tmux send-keys "pnpm run dev" C-m
-}
-```
+By default the branch itself is left in place — delete it in `wt_cleanup`
+(or run `git branch -d <branch>` manually).
 
 ## Critical files in this dotfiles repo
 
 - `bin/wt` — the command itself
-- `bin/setup.sh` — installs the `~/.local/bin/wt` symlink
+- `scripts/setup.sh` — installs the `~/.local/bin/wt` symlink
 - `.zshrc` — defines `wt-switch` (fzf → wt)
-- `.config/git/ignore` — excludes `.claude/worktrees/`, `*.local.*`, and `.worktreerc`
+- `.config/git/ignore` — excludes `.worktrees`, `.claude/worktrees`, `*.local.*`, and `.worktreerc`
+  (a custom `WT_WORKTREE_DIR` inside the repo is not ignored — add it yourself)
 
 ## Non-goals
 
+- Terminal / multiplexer integration in `wt` itself (that's `wt_attach` in each repo)
 - Automatic invocation from git hooks (user triggers `wt` explicitly)
 - Editing `.gitignore` to hide the worktree dir (already handled globally)
 - Syncing state *back* from worktree to primary (one-way only)
