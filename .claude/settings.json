@@ -5,6 +5,9 @@
     "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/powerline-status:~/.claude/mods/mermaid-pane:~/.claude/mods/turn-tokens:~/.claude/mods/quote-selection"
   },
   "permissions": {
+    "additionalDirectories": [
+      "~/.claude/skills/kiyo-desk/.cache"
+    ],
     "allow": [
       "ArtifactData",
       "Bash(/usr/bin/make:*)",
@@ -128,15 +131,6 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/delegation-log.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "ArtifactData",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/skills/kiyo-desk/scripts/hook-approve-push.sh"
           }
         ]
       }
