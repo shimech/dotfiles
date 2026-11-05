@@ -130,6 +130,37 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/skills/kiyo-desk/scripts/hook-sync.sh"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/skills/kiyo-desk/scripts/hook-sync.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ArtifactData",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/skills/kiyo-desk/scripts/hook-mark-pushed.sh"
+          }
+        ]
+      }
     ]
   },
   "enabledPlugins": {
