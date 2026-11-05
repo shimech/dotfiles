@@ -6,11 +6,7 @@
   },
   "permissions": {
     "allow": [
-      "Read",
-      "Write",
-      "Fetch",
-      "WebFetch",
-      "WebSearch",
+      "ArtifactData",
       "Bash(/usr/bin/make:*)",
       "Bash(cat:*)",
       "Bash(cd:*)",
@@ -34,26 +30,31 @@
       "Bash(test:*)",
       "Bash(tmux:*)",
       "Bash(tree:*)",
+      "Bash(vercel:*)",
       "Bash(which:*)",
       "Bash(wt:*)",
-      "Bash(vercel:*)",
       "Bash(yarn:*)",
       "Bash(yes)",
+      "Fetch",
+      "Read",
+      "WebFetch",
+      "WebSearch",
+      "Write",
       "mcp__claude_ai_Atlassian",
       "mcp__claude_ai_Canva",
-      "mcp__claude_ai_Miro",
-      "mcp__claude_ai_Runway",
-      "mcp__claude_ai_Sentry",
-      "mcp__claude_ai_Vercel",
       "mcp__claude_ai_Figma",
       "mcp__claude_ai_GitHub",
       "mcp__claude_ai_Gmail",
       "mcp__claude_ai_Google_Calendar",
       "mcp__claude_ai_Google_Drive",
+      "mcp__claude_ai_Miro",
       "mcp__claude_ai_NEWT_MCP",
       "mcp__claude_ai_Notion",
       "mcp__claude_ai_ReiwaTravel_MCP",
-      "mcp__claude_ai_Slack"
+      "mcp__claude_ai_Runway",
+      "mcp__claude_ai_Sentry",
+      "mcp__claude_ai_Slack",
+      "mcp__claude_ai_Vercel"
     ],
     "deny": [
       "Read(~/.ssh/**)",
@@ -167,16 +168,17 @@
     "skill-creator@claude-plugins-official": true,
     "claude-tag-agent@reiwatravel": true,
     "work-agent@reiwatravel": true,
-    "newt-review-direction@newt-claude-code-plugins": true,
     "dev-agent@reiwatravel": true,
-    "tour-agent@reiwatravel": true
+    "tour-agent@reiwatravel": true,
+    "review-direction@newt-claude-code-plugins": true
   },
   "extraKnownMarketplaces": {
     "reiwatravel": {
       "source": {
         "source": "github",
         "repo": "reiwa-travel/reiwatravel-claude-plugins"
-      }
+      },
+      "autoUpdate": true
     },
     "newt-claude-code-plugins": {
       "source": {
