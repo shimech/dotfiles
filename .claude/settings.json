@@ -130,6 +130,15 @@
             "command": "~/.claude/hooks/delegation-log.sh"
           }
         ]
+      },
+      {
+        "matcher": "ArtifactData",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/skills/kiyo-desk/scripts/hook-approve-push.sh"
+          }
+        ]
       }
     ],
     "SessionStart": [
