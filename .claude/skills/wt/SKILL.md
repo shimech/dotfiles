@@ -39,7 +39,7 @@ wt-switch                   # fzf over existing branches, then wt
 |---|---|---|---|
 | `wt <branch>` / `wt remote` (new) | `worktree add` | `WT_SYNC_PATHS` | `wt_create` → `wt_attach` |
 | `wt <branch>` (exists) / `wt attach` | — | — | `wt_attach` |
-| `wt cleanup` | `worktree remove` + `prune` | — | `wt_cleanup` |
+| `wt cleanup` | `worktree remove` + `prune`, then delete the branch if merged (after the hook) | — | `wt_cleanup` |
 
 If a hook isn't defined, that step is skipped. With no `.worktreerc` at all,
 `wt` just creates/removes the worktree and prints its path.
@@ -81,7 +81,7 @@ wt_attach() {
 # A non-zero exit is logged and ignored.
 wt_cleanup() {
   docker exec -i mydb mysql -u root -e "DROP DATABASE IF EXISTS testing_${WT_BRANCH//\//_};"
-  git -C "$WT_REPO_ROOT" branch -d "$WT_BRANCH" || true   # merged only; unmerged work is kept
+  # No `git branch -d` here — wt deletes the merged branch itself after this hook.
 }
 ```
 
@@ -142,8 +142,15 @@ git worktree remove <WT_WORKTREE_DIR>/<x>          # remove a worktree
 git worktree prune                                 # drop stale references
 ```
 
-By default the branch itself is left in place — delete it in `wt_cleanup`
-(or run `git branch -d <branch>` manually).
+After `wt_cleanup`, `wt cleanup` deletes the local branch only if it is
+provably merged. It fetches with `--prune` first, then accepts any one of
+these: the tip is in `<remote>/<default>`, the tip is in the repo root's
+`HEAD`, or a merged GitHub PR's head contains the tip (`gh pr list --head
+<branch> --state merged`, which covers squash/rebase merges and stacked PRs into
+a non-default base). Otherwise the branch is kept and a `git branch -D` hint is
+printed. Pass `--keep-branch` to skip deletion. Don't add `git branch -d` to
+`wt_cleanup`: plain `-d` misses squash merges and fails when the upstream was
+pruned and the local main is stale.
 
 ## Critical files in this dotfiles repo
 

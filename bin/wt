@@ -3,12 +3,13 @@
 # wt <branch> [--from <base>]
 # wt attach [<branch>]
 # wt remote [<query>] [--fetch]
-# wt cleanup [<branch>]
+# wt cleanup [<branch>] [--keep-branch]
 #
 # Create, enter, or remove a git worktree at <WT_WORKTREE_DIR>/<branch>
 # (default: <repo>/.worktrees/<branch>) and run the matching per-repo hook.
 #
-# wt itself only manages worktrees and syncs files. Everything else —
+# wt itself only manages worktrees, syncs files, and on cleanup deletes the
+# local branch once it is provably merged. Everything else —
 # installing deps, opening terminal windows, dropping branch-scoped DBs — is
 # repo policy and lives in <repo>/.worktreerc (a shell script sourced by wt).
 # That file may define:
@@ -32,7 +33,7 @@ usage() {
 Usage: wt <branch> [--from <base>]
        wt attach [<branch>]
        wt remote [<query>] [--fetch]
-       wt cleanup [<branch>]
+       wt cleanup [<branch>] [--keep-branch]
 
 Arguments:
   <branch>           Branch to create a worktree for, then run wt_create and
@@ -47,8 +48,12 @@ Subcommands:
                      branch tracking it, then proceed like `wt <branch>`.
                      --fetch runs `git fetch --all --prune` first.
   cleanup [<branch>] Remove an existing worktree (fzf if no arg), then run
-                     wt_cleanup. The primary working tree is excluded. The
-                     branch itself is left intact.
+                     wt_cleanup. The primary working tree is excluded.
+                     Afterwards the local branch is deleted if it is merged:
+                     its tip is in <remote>/<default> (after a fetch --prune)
+                     or in HEAD, or a merged GitHub PR (squash/rebase, or into
+                     a non-default base) contains it. Otherwise it is kept.
+                     --keep-branch skips this.
 
 New worktrees go in <WT_WORKTREE_DIR>/<branch with / -> ->, where
 WT_WORKTREE_DIR defaults to .worktrees (relative to the repo root).
@@ -310,12 +315,84 @@ cmd_remote() {
   finalize_new_worktree
 }
 
+# --- Merged-branch deletion (cleanup) -------------------------------------
+# `git branch -d` only compares against the upstream (often pruned after the
+# PR merge) or the repo root's HEAD (often a stale local main), and never sees
+# squash/rebase merges. These helpers check against fresh remote state instead.
+
+# merged_reason <branch> — print why <branch> is merged and return 0, or
+# return 1 if that can't be shown. Diagnostics go to stderr.
+merged_reason() {
+  local branch="$1" tip remote="" default="" ref prs num oid
+  tip="$(git -C "$WT_REPO_ROOT" rev-parse --verify --quiet "refs/heads/$branch^{commit}")" || return 1
+
+  remote="$(git -C "$WT_REPO_ROOT" for-each-ref --format='%(upstream:remotename)' "refs/heads/$branch")"
+  [[ -n "$remote" ]] || remote=origin
+  if git -C "$WT_REPO_ROOT" remote get-url "$remote" >/dev/null 2>&1; then
+    git -C "$WT_REPO_ROOT" fetch --prune --quiet "$remote" \
+      || log "fetch from '$remote' failed — judging by local refs" >&2
+    default="$(git -C "$WT_REPO_ROOT" symbolic-ref --quiet --short "refs/remotes/$remote/HEAD")" || default=""
+    if [[ -z "$default" ]]; then
+      for ref in "$remote/main" "$remote/master"; do
+        if git -C "$WT_REPO_ROOT" show-ref --verify --quiet "refs/remotes/$ref"; then
+          default="$ref"; break
+        fi
+      done
+    fi
+  else
+    remote=""
+  fi
+
+  # Merge commit / fast-forward / rebase that kept the commits.
+  for ref in $default HEAD; do
+    if git -C "$WT_REPO_ROOT" merge-base --is-ancestor "$tip" "$ref" 2>/dev/null; then
+      printf 'merged into %s' "$ref"
+      return 0
+    fi
+  done
+
+  # Squash/rebase merges and PRs into a non-default base (stacked PRs): a
+  # merged PR whose head contains the local tip. The local branch may be behind
+  # the PR head (e.g. GitHub's "Update branch"), so ancestry, not equality.
+  [[ -n "$remote" ]] && command -v gh >/dev/null 2>&1 || return 1
+  prs="$(cd "$WT_REPO_ROOT" && gh pr list --head "$branch" --state merged --limit 100 \
+    --json number,headRefOid --jq '.[] | "\(.number) \(.headRefOid)"' 2>/dev/null)" || return 1
+  while read -r num oid; do
+    [[ -n "$num" && -n "$oid" ]] || continue
+    if [[ "$oid" != "$tip" ]]; then
+      git -C "$WT_REPO_ROOT" cat-file -e "$oid^{commit}" 2>/dev/null \
+        || git -C "$WT_REPO_ROOT" fetch --quiet "$remote" "refs/pull/$num/head" 2>/dev/null \
+        || continue
+      git -C "$WT_REPO_ROOT" merge-base --is-ancestor "$tip" "$oid" 2>/dev/null || continue
+    fi
+    printf 'PR #%s merged' "$num"
+    return 0
+  done <<<"$prs"
+  return 1
+}
+
+# delete_branch_if_merged <branch> — unmerged work is always kept.
+delete_branch_if_merged() {
+  local branch="$1" reason
+  branch_exists "$branch" || return 0
+  if reason="$(merged_reason "$branch")"; then
+    if git -C "$WT_REPO_ROOT" branch -D -q "$branch"; then
+      log "deleted local branch '$branch' ($reason)"
+    else
+      log "failed to delete local branch '$branch' (kept)"
+    fi
+  else
+    log "kept local branch '$branch' — not shown to be merged (delete manually: git branch -D $branch)"
+  fi
+}
+
 # --- Subcommand: cleanup --------------------------------------------------
 cmd_cleanup() {
-  local query=""
+  local query="" keep_branch=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       -h|--help) usage; exit 0 ;;
+      --keep-branch) keep_branch=1; shift ;;
       -*) die "unknown option: $1" ;;
       *)
         [[ -n "$query" ]] && die "too many positional arguments"
@@ -339,6 +416,11 @@ cmd_cleanup() {
     log "running wt_cleanup"
     # $WT_PATH is gone by now, so the hook runs from the repo root.
     (cd "$WT_REPO_ROOT" && wt_cleanup) || log "wt_cleanup returned non-zero (ignored)"
+  fi
+
+  # After the hook, so hooks can still inspect the branch.
+  if [[ $keep_branch -eq 0 ]]; then
+    delete_branch_if_merged "$WT_BRANCH"
   fi
 
   log "done"
