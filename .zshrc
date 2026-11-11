@@ -88,6 +88,17 @@ function herdr-start-project() {
   fi
 }
 
+# Claude Code のフルスクリーン表示は、マウスプロトコルが Cmd を運べないため
+# TERM_PROGRAM=ghostty のときだけ素のクリックでリンクを開く。herdr 内では
+# TERM_PROGRAM=herdr になって開かないので、外側が Ghostty のときだけ ghostty を名乗らせる。
+function claude() {
+  if [[ $TERM_PROGRAM == herdr && -n $GHOSTTY_RESOURCES_DIR ]]; then
+    TERM_PROGRAM=ghostty command claude "$@"
+  else
+    command claude "$@"
+  fi
+}
+
 # COM
 alias ls-com="ls -l /dev/tty.*"
 
