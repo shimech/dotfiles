@@ -105,6 +105,29 @@ for f in $WORKDIR/.claude/agents/*; do
   ln -sf $f $HOME/.claude/agents/
 done
 
+## Codex (Claude Code の CLAUDE.md と skills を共有する)
+mkdir -p $HOME/.codex
+ln -sf $WORKDIR/.claude/CLAUDE.md $HOME/.codex/AGENTS.md
+# ~/.claude/skills には dotfiles 以外のリポジトリが張ったスキルもあるので、そこから張る
+mkdir -p $HOME/.agents/skills
+for d in $HOME/.claude/skills/*/; do
+  name=$(basename $d)
+  dst=$HOME/.agents/skills/$name
+  # 他のツールが置いた実ディレクトリは上書きしない(ln が中にリンクを作ってしまう)
+  if [ -e $dst ] && [ ! -L $dst ]; then
+    continue
+  fi
+  ln -sfn $HOME/.claude/skills/$name $dst
+done
+# ~/.claude/skills から消えたスキルを指す壊れたリンクを掃除する
+for l in $HOME/.agents/skills/*; do
+  if [ -L "$l" ] && [ ! -e "$l" ]; then
+    case $(readlink "$l") in
+      $HOME/.claude/skills/*) rm "$l" ;;
+    esac
+  fi
+done
+
 ## bin
 mkdir -p $HOME/.local/bin
 for f in $WORKDIR/bin/*; do

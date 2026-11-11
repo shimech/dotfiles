@@ -1,2 +1,8 @@
 # laid by Claude Code when a mod loads
 .claude/mods/*/.claude-plugin/types/
+
+# Codex が Claude Code の設定を取り込んだときに書き出すコピー。
+# Codex 用の設定は scripts/setup.sh で ~/.codex と ~/.agents にリンクする
+/AGENTS.md
+/.agents/
+/.codex/
