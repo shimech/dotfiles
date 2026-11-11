@@ -2,6 +2,7 @@
   "env": {
     "CLAUDE_CODE_NO_FLICKER": "1",
     "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1",
+    "FORCE_HYPERLINK": "1",
     "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/powerline-status:~/.claude/mods/mermaid-pane:~/.claude/mods/turn-tokens:~/.claude/mods/quote-selection"
   },
   "permissions": {
