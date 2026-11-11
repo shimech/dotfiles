@@ -6,9 +6,6 @@
     "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/powerline-status:~/.claude/mods/mermaid-pane:~/.claude/mods/turn-tokens:~/.claude/mods/quote-selection"
   },
   "permissions": {
-    "additionalDirectories": [
-      "~/.claude/skills/kiyo-desk/.cache"
-    ],
     "allow": [
       "ArtifactData",
       "Bash(/usr/bin/make:*)",
@@ -108,7 +105,10 @@
       "Bash(eval:*)",
       "Bash(sudo:*)"
     ],
-    "defaultMode": "auto"
+    "defaultMode": "auto",
+    "additionalDirectories": [
+      "~/.claude/skills/kiyo-desk/.cache"
+    ]
   },
   "hooks": {
     "PreToolUse": [
@@ -170,11 +170,14 @@
   },
   "enabledPlugins": {
     "skill-creator@claude-plugins-official": true,
-    "claude-tag-agent@reiwatravel": true,
     "work-agent@reiwatravel": true,
     "dev-agent@reiwatravel": true,
     "tour-agent@reiwatravel": true,
-    "review-direction@newt-claude-code-plugins": true
+    "review-direction@newt-claude-code-plugins": true,
+    "web-agent@reiwatravel": true,
+    "seo-agent@reiwatravel": true,
+    "design-agent@reiwatravel": true,
+    "codex@openai-codex": true
   },
   "extraKnownMarketplaces": {
     "reiwatravel": {
@@ -188,6 +191,12 @@
       "source": {
         "source": "github",
         "repo": "reiwa-travel/newt-code-agent"
+      }
+    },
+    "openai-codex": {
+      "source": {
+        "source": "github",
+        "repo": "openai/codex-plugin-cc"
       }
     }
   },
