@@ -108,6 +108,8 @@ done
 ## Codex (Claude Code の CLAUDE.md と skills を共有する)
 mkdir -p $HOME/.codex
 ln -sf $WORKDIR/.claude/CLAUDE.md $HOME/.codex/AGENTS.md
+# ~/.codex/config.toml は Codex 自身も書き込むので、dotfiles で管理するキーだけマージする
+python3 -I $WORKDIR/scripts/merge-codex-config.py $WORKDIR/.config/codex/config.toml $HOME/.codex/config.toml
 # ~/.claude/skills には dotfiles 以外のリポジトリが張ったスキルもあるので、そこから張る
 mkdir -p $HOME/.agents/skills
 for d in $HOME/.claude/skills/*/; do

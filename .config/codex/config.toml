@@ -1,0 +1,8 @@
+# Codex のユーザー設定のうち、dotfiles で管理するキーだけを書く。
+# scripts/setup.sh が ~/.codex/config.toml にマージする（Codex 自身もそのファイルに
+# 信頼済みプロジェクトやプラグインの状態を書き込むので、丸ごとリンクはしない）。
+# 値は 1 行で書くこと。
+
+[tui]
+# Claude Code の powerline-status と同じ並び (working, model, dir, branch, PR, context, 5h, 7d)
+status_line = ["run-state", "model", "project-name", "git-branch", "pull-request-number", "context-remaining", "five-hour-limit", "weekly-limit"]
