@@ -107,7 +107,8 @@
     ],
     "defaultMode": "auto",
     "additionalDirectories": [
-      "~/.claude/skills/kiyo-desk/.cache"
+      "~/.claude/skills/kiyo-desk/.cache",
+      "~/works/github.com/reiwa-travel/reiwa-workspace/.claude/skills/kiyo-desk/.cache"
     ]
   },
   "hooks": {
