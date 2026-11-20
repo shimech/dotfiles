@@ -1,6 +1,0 @@
-{
-  "name": "mermaid-pane",
-  "version": "0.1.0",
-  "description": "Draw the mermaid blocks of each reply as images in a sidebar pane",
-  "types": "./types/index.d.ts"
-}

@@ -1,5 +1,0 @@
-{
-  "name": "quote-selection",
-  "version": "0.1.0",
-  "description": "Quote the transcript text selected with the mouse into the prompt box with /quote"
-}
