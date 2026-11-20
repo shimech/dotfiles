@@ -14,7 +14,7 @@
 # 挙動:
 #   * コールドスタート("main" サーバーが未起動 = 例えば再起動後の最初の
 #     Ghostty ウィンドウ): session.json を消し、新しいサーバーを立て、
-#     hdrmux の各プロジェクトから space を作り直してからアタッチする。
+#     hdrmux の autostart プロジェクトから space を作り直してからアタッチする。
 #   * ウォームスタート(サーバー起動済み): 何も消さずにアタッチするだけ。
 #
 # 有効化(~/.config/ghostty/config):
@@ -80,12 +80,12 @@ if [ "${1:-}" = "--build-layout" ]; then
   apply_agent_view
   # 以降は hdrmux があれば space を作り直す。未導入なら空スペースのまま抜ける。
   command -v hdrmux >/dev/null 2>&1 || exit 0
-  # 「全部」: hdrmux の全プロジェクトを space にする。一部だけにしたいときは
-  # ここを明示リストに置き換える(例: projects=(NeMS dotfiles))。
+  # yml に `autostart: true` を書いたプロジェクトだけを space にする。
+  # それ以外は必要になったときに `hdrmux start <project>`(または hdrmux スキル)で個別に起動する。
   projects=()
   while IFS= read -r p; do
     [ -n "$p" ] && projects+=("$p")
-  done < <(hdrmux list 2>/dev/null)
+  done < <(hdrmux list --autostart 2>/dev/null)
   # macOS 標準の bash 3.2 は set -u 下で空配列の "${arr[@]}" を展開できないため、
   # プロジェクトが 0 件なら何もせず抜ける(hdrmux 未設定でも安全に空スペースで開く)。
   [ "${#projects[@]}" -eq 0 ] && exit 0
