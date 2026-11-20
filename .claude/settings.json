@@ -3,6 +3,8 @@
     "CLAUDE_CODE_NO_FLICKER": "1",
     "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1",
     "FORCE_HYPERLINK": "1",
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "80",
+    "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1",
     "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/powerline-status:~/.claude/mods/mermaid-pane:~/.claude/mods/turn-tokens:~/.claude/mods/quote-selection"
   },
   "permissions": {
@@ -36,7 +38,6 @@
       "Bash(wt:*)",
       "Bash(yarn:*)",
       "Bash(yes)",
-      "Fetch",
       "Read",
       "WebFetch",
       "WebSearch",
@@ -129,10 +130,6 @@
             "type": "command",
             "command": "~/.claude/hooks/routing-gate.sh",
             "statusMessage": "委譲ルーティングを検査中"
-          },
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/delegation-log.sh"
           }
         ]
       }
@@ -202,7 +199,7 @@
     }
   },
   "language": "Japanese",
-  "effortLevel": "xhigh",
+  "effortLevel": "medium",
   "tui": "fullscreen",
   "voice": {
     "enabled": true,
@@ -211,8 +208,7 @@
   "showThinkingSummaries": true,
   "skipWorkflowUsageWarning": true,
   "theme": "dark-daltonized",
-  "autoCompactEnabled": false,
+  "autoCompactEnabled": true,
   "remoteControlAtStartup": true,
-  "agentPushNotifEnabled": true,
-  "voiceEnabled": true
+  "agentPushNotifEnabled": true
 }
