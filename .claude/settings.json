@@ -3,9 +3,8 @@
     "CLAUDE_CODE_NO_FLICKER": "1",
     "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1",
     "FORCE_HYPERLINK": "1",
-    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "80",
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1",
-    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/powerline-status:~/.claude/mods/mermaid-pane:~/.claude/mods/turn-tokens:~/.claude/mods/quote-selection"
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/powerline-status:~/.claude/mods/turn-tokens"
   },
   "permissions": {
     "allow": [
@@ -200,6 +199,7 @@
   },
   "language": "Japanese",
   "effortLevel": "medium",
+  "autoCompactWindow": 250000,
   "tui": "fullscreen",
   "voice": {
     "enabled": true,
