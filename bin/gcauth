@@ -2,32 +2,40 @@
 #
 # gcauth [-f|--force]
 #
-# Refresh gcloud auth lazily: only prompt to log in when the current
-# session is actually about to expire, and only when run from a
-# terminal (so scripted/non-interactive callers never block on a
-# browser login).
+# gcloud の認証を遅延更新する: セッションが実際に切れているときだけ
+# ブラウザでログインする。エージェント環境（Claude Code など）から
+# 呼ばれた場合も、ブラウザを開ける環境なら自動でブラウザを開いてログインする
+# （待ち時間には上限があり、並列に呼ばれてもブラウザは 1 回しか開かない）。
 #
-#   Usage:      gcauth            # re-login only if needed
-#               gcauth -f         # ignore the stamp, always check
+#   Usage:      gcauth            # 必要なときだけ再ログイン
+#               gcauth -f         # stamp を無視して必ず確認
 #
-#   Env vars:   GCAUTH_TTL_MIN    Skip the check if verified within this
-#                                 many minutes (default 60; 0 = always check)
-#               GCAUTH_ADC        1 to also cover Application Default
-#                                 Credentials (default 1)
-#               GCAUTH_STAMP      Path to the "last verified" stamp file
+#   Env vars:   GCAUTH_TTL_MIN    この分数以内に確認済みならチェックを省く
+#                                 （既定 60。0 = 常に確認）
+#               GCAUTH_ADC        1 なら ADC も対象にする（既定 1）
+#               GCAUTH_STAMP      「最終確認」stamp ファイルのパス
 #               GCAUTH_ALLOW_LOGIN
-#                                 1 to start the browser login even when the
-#                                 caller looks non-interactive
+#                                 1 = 常にログインする
+#                                 0 = 常にログインしない（exit 2。明示的なオプトアウト）
+#                                 未設定 = 環境で判定する
+#                                   - エージェント環境: ブラウザを開けるならログイン
+#                                   - 非エージェントで stdin が TTY: ログイン
+#                                   - それ以外（cron・スクリプト）: exit 2
+#               GCAUTH_LOGIN_TIMEOUT
+#                                 非対話（エージェント等）でのログイン待ち秒数
+#                                 （既定 100。0 = 無制限）。ロック待ちにも使う
 #
-#   Exit codes: 0 = authenticated
-#               1 = usage error, or login failed
-#               2 = expired but this environment cannot log in
+#   Exit codes: 0 = 認証済み
+#               1 = usage エラー、ログイン失敗、またはタイムアウト
+#               2 = 認証切れだが、この環境ではログインしない／できない
 
 set -euo pipefail
 
 TTL_MIN="${GCAUTH_TTL_MIN:-60}"
 STAMP="${GCAUTH_STAMP:-$HOME/.cache/gcauth-stamp}"
 WITH_ADC="${GCAUTH_ADC:-1}"
+LOGIN_TIMEOUT="${GCAUTH_LOGIN_TIMEOUT:-100}"
+LOCK="${STAMP}.lock"
 
 usage() {
   cat <<'EOF'
@@ -49,10 +57,21 @@ Environment:
                    (default 1; consumed by tools like cloud-sql-proxy).
   GCAUTH_STAMP     Location of the "last verified" stamp file.
   GCAUTH_ALLOW_LOGIN
-                   1 to start the browser login even when the caller looks
-                   non-interactive (agent environment, or stdin is not a
-                   TTY). The login itself only needs a browser, so this is
-                   safe from e.g. Claude Code's `!` prompt.
+                   1: always log in.
+                   0: never log in (exit 2).
+                   unset: decide from the environment. Agent environments
+                   (CLAUDECODE / AI_AGENT) log in if a browser can be opened
+                   (not over SSH; macOS, or DISPLAY / WAYLAND_DISPLAY set).
+                   Otherwise log in only when stdin is a TTY.
+  GCAUTH_LOGIN_TIMEOUT
+                   Seconds to wait for a non-interactive login (agent etc.)
+                   to finish (default 100; 0 = unlimited). Also bounds the
+                   wait for another gcauth that is already logging in.
+
+Exit codes:
+  0  authenticated
+  1  usage error, login failed, or timed out
+  2  expired, but this environment does not / cannot log in
 EOF
 }
 
@@ -85,40 +104,177 @@ if [ "$FORCE" -eq 0 ] && [ "$TTL_MIN" -ne 0 ] && [ -f "$STAMP" ]; then
   fi
 fi
 
+# ログインが必要か判定する（必要なら 0、不要なら 1 を返す）。
 # ここから先は同じプロセス内なので、.zshrc のラッパー関数ではなく
 # 素の gcloud（PATH 上の実体）を呼ぶ。bash の別プロセスから zsh 関数は見えない。
-need_login=0
-if ! gcloud auth print-access-token >/dev/null 2>&1; then
-  need_login=1
-fi
-if [ "$need_login" -eq 0 ] && [ "$WITH_ADC" = "1" ]; then
-  if ! gcloud auth application-default print-access-token >/dev/null 2>&1; then
-    need_login=1
+need_login() {
+  if ! gcloud auth print-access-token >/dev/null 2>&1; then
+    return 0
   fi
-fi
+  if [ "$WITH_ADC" = "1" ]; then
+    if ! gcloud auth application-default print-access-token >/dev/null 2>&1; then
+      return 0
+    fi
+  fi
+  return 1
+}
 
-if [ "$need_login" -eq 0 ]; then
+if ! need_login; then
   touch_stamp
   exit 0
 fi
 
-# ブラウザ同意を扱えない呼び出し元ではログインを開始しない（待ちで固まるため）。
+# ブラウザを開けそうな環境か。SSH 越しは手元の画面に出ないので不可。
+can_open_browser() {
+  if [ -n "${SSH_CONNECTION:-}" ] || [ -n "${SSH_CLIENT:-}" ] || [ -n "${SSH_TTY:-}" ]; then
+    return 1
+  fi
+  if [ "$(uname -s)" = "Darwin" ]; then
+    return 0
+  fi
+  if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    return 0
+  fi
+  return 1
+}
+
+# coreutils の timeout に依存せず bash だけで書いた版（macOS には標準で無い）。
+# 使い方: run_with_timeout SECS CMD...  （SECS=0 は無制限）
+# 時間切れは TERM で止めて 124 を返す。それ以外は CMD の終了コードを返す。
+# gcloud は最後に python を exec するので、PID への TERM で python ごと止まる。
+run_with_timeout() {
+  local secs="$1" pid waited=0 rc=0
+  shift
+  "$@" &
+  pid=$!
+  # gcauth 自体が中断されたとき EXIT trap で止められるよう、グローバルにも持つ
+  LOGIN_PID="$pid"
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$secs" -gt 0 ] && [ "$waited" -ge "$secs" ]; then
+      kill -TERM "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      LOGIN_PID=""
+      return 124
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  wait "$pid" || rc=$?
+  LOGIN_PID=""
+  return "$rc"
+}
+
+# ログインするかどうかの判定。
 #   - CLAUDECODE / AI_AGENT: Claude Code などエージェントの実行環境。stdin が
 #     TTY のこともあるので env でも判定する。
 #   - stdin が TTY でない: cron / スクリプト経由。
 # stdout は見ない。`gcloud projects list | head` のように出力をパイプへ繋ぐのは
 # 対話ターミナルでの日常的な使い方で、`-t 1` を見ると誤検知して再認証できなくなる。
-# GCAUTH_ALLOW_LOGIN=1 で上書きできる。ログインはブラウザ側で完結し stdin を
-# 使わないので、Claude Code のプロンプトから `! GCAUTH_ALLOW_LOGIN=1 gcauth` と
-# 打てば会話を離れずに再認証できる。
-if [ "${GCAUTH_ALLOW_LOGIN:-0}" != "1" ] &&
-  { [ -n "${CLAUDECODE:-}" ] || [ -n "${AI_AGENT:-}" ] || [ ! -t 0 ]; }; then
-  log "認証が切れています。この環境では再認証できません。"
-  log "別のターミナルで 'gcauth' を実行してください（Claude Code からなら '! GCAUTH_ALLOW_LOGIN=1 gcauth'）。"
+# GCAUTH_ALLOW_LOGIN=1 なら常にログイン、0 なら常にしない。未設定（その他の値も同じ）は
+# 環境で決める: エージェントはブラウザを開けるときだけ、それ以外は stdin が TTY のときだけ。
+is_agent=0
+if [ -n "${CLAUDECODE:-}" ] || [ -n "${AI_AGENT:-}" ]; then
+  is_agent=1
+fi
+
+deny_reason=""
+case "${GCAUTH_ALLOW_LOGIN:-}" in
+  1) ;;
+  0) deny_reason="GCAUTH_ALLOW_LOGIN=0 が指定されています" ;;
+  *)
+    if [ "$is_agent" -eq 1 ]; then
+      if ! can_open_browser; then
+        deny_reason="ブラウザを開けない環境です（SSH 等）"
+      fi
+    elif [ ! -t 0 ]; then
+      deny_reason="非対話の実行です（stdin が TTY ではありません）"
+    fi
+    ;;
+esac
+
+if [ -n "$deny_reason" ]; then
+  log "認証が切れています。この環境ではログインしません: ${deny_reason}。"
+  log "ブラウザを開ける自分のターミナルで 'gcauth' を実行してください。"
   exit 2
 fi
 
-log "認証が切れています。ブラウザでログインします…"
+# 対話（人が端末で打った）ときだけ、ログインをそのまま走らせる。
+# それ以外はブラウザ同意待ちで固まらないよう、タイムアウトと stdin 切断を付ける。
+INTERACTIVE=0
+if [ -t 0 ] && [ "$is_agent" -eq 0 ]; then
+  INTERACTIVE=1
+fi
+
+# 多重起動の防止: 並列のサブエージェントが同時に呼んでもブラウザは 1 回だけ開く。
+# mkdir はアトミックなのでロックに使う。
+mkdir -p "$(dirname "$STAMP")"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
+  if [ -z "$holder" ]; then
+    # 取得直後で pid がまだ書かれていないだけかもしれないので 1 回だけ待つ
+    sleep 1
+    holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
+  fi
+  if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+    log "別のプロセス(pid ${holder})がログイン中です。完了を待ちます…"
+    waited=0
+    # 持ち主が SIGKILL などでロックを残して死んだ場合も、待ち続けずに抜ける
+    while [ -d "$LOCK" ] && kill -0 "$holder" 2>/dev/null; do
+      if [ "$LOGIN_TIMEOUT" -gt 0 ] && [ "$waited" -ge "$LOGIN_TIMEOUT" ]; then
+        log "${LOGIN_TIMEOUT} 秒待ちましたが、別プロセスのログインが終わりませんでした。もう一度 gcauth を実行してください。"
+        exit 1
+      fi
+      sleep 1
+      waited=$((waited + 1))
+    done
+    if need_login; then
+      log "別プロセスのログインでは認証が完了しませんでした。"
+      exit 1
+    fi
+    touch_stamp
+    exit 0
+  fi
+  # 持ち主が死んでいる／読めない古いロック。消して 1 回だけ取り直す。
+  rm -rf "$LOCK"
+  if ! mkdir "$LOCK" 2>/dev/null; then
+    log "ロックを取得できませんでした。もう一度 gcauth を実行してください。"
+    exit 1
+  fi
+fi
+printf '%s\n' "$$" >"$LOCK/pid"
+# 中断されたら、待ち受け中の gcloud ログインも止める（孤児の待ち受けが残ると、
+# ロックが消えた後に次の gcauth がもう 1 枚ブラウザを開いてしまうため）。
+trap 'if [ -n "${LOGIN_PID:-}" ]; then kill -TERM "$LOGIN_PID" 2>/dev/null || true; fi; rm -rf "$LOCK"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# ロック待ちの間に別プロセスがログインを終えていたら、そのまま使う。
+if ! need_login; then
+  touch_stamp
+  exit 0
+fi
+
+if [ "$INTERACTIVE" -eq 1 ]; then
+  log "認証が切れています。ブラウザでログインします…"
+else
+  log "認証が切れています。ブラウザでログインします（${LOGIN_TIMEOUT} 秒以内に同意してください）…"
+fi
+
+# ログインコマンドの実行。対話ならそのまま。非対話ならタイムアウト付きで、
+# stdin は /dev/null（ブラウザを開けないと gcloud はコード入力を求めるので、
+# 即 EOF で失敗させる）。
+run_login() {
+  local rc=0
+  if [ "$INTERACTIVE" -eq 1 ]; then
+    "$@" || rc=$?
+  else
+    run_with_timeout "$LOGIN_TIMEOUT" "$@" </dev/null || rc=$?
+  fi
+  if [ "$rc" -eq 124 ] && [ "$INTERACTIVE" -eq 0 ]; then
+    log "${LOGIN_TIMEOUT} 秒以内にブラウザでの同意が終わりませんでした。もう一度 gcauth を実行してください（長く待つなら GCAUTH_LOGIN_TIMEOUT=540 など）。"
+  fi
+  return "$rc"
+}
 
 use_update_adc=0
 if [ "$WITH_ADC" = "1" ]; then
@@ -129,15 +285,15 @@ fi
 
 if [ "$use_update_adc" -eq 1 ]; then
   # ユーザー認証情報と ADC をまとめて更新（ブラウザ1回）
-  if ! gcloud auth login --update-adc --brief; then
+  if ! run_login gcloud auth login --update-adc --brief; then
     exit 1
   fi
 else
-  if ! gcloud auth login --brief; then
+  if ! run_login gcloud auth login --brief; then
     exit 1
   fi
   if [ "$WITH_ADC" = "1" ]; then
-    if ! gcloud auth application-default login; then
+    if ! run_login gcloud auth application-default login; then
       exit 1
     fi
   fi
