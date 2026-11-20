@@ -12,10 +12,10 @@
 | test / lint / typecheck / build の実行と失敗要点の抽出 | `test-runner` | haiku |
 | Slack / Notion / Drive / Gmail / GitHub / Web の読み取り | `researcher` | sonnet |
 | 計画立案のみ(実装しない) | `Plan` | 継承 |
-| HTML の作成(図解・レポート・サマリー・artifact 等、スキル経由も含む) | `implementer` | sonnet |
+| HTML の作成(図解・レポート・サマリー・artifact 等、スキル経由も含む) | `html-reporter` | sonnet |
 
 **HTML はメインで書かない。** 内容(結論・図にする構造・載せる数値)はメインが決めて渡し、
-HTML の組み立ては `implementer` に依頼する。出力先パスを指定し、返答はパスと 3 行以内の要約だけにさせる。
+HTML の組み立ては `html-reporter` に依頼する。出力先パスを指定し、返答はパスと 3 行以内の要約だけにさせる。
 アップ(`upload` スキル)や publish はメインが行う。
 
 **built-in の `Explore` と `general-purpose` は使わない。** どちらもメインのモデルを継承するため、
@@ -85,7 +85,7 @@ work には `repo`（`owner/name`）を必ず入れる。受信箱はリポジ�
 
 Claude・Codex とも、調査結果・原因分析・設計・実装方針・比較検討など「まとまった結論」を出すときは、
 端末に長文を書かず、**図が主役の単体 HTML を作り `upload` スキルで社内 GCS に配信して URL を示す。**
-HTML の組み立ては `implementer`(sonnet)に委譲する(委譲ルーティング参照)。
+HTML の組み立ては `html-reporter`(sonnet)に委譲する(委譲ルーティング参照)。
 図の作り方（1 節 = 1 図・地の文 3 行まで・図の選び方）は `upload` スキルの ① 図解ゲートに従う。
 
 - 端末の返答は **結論 3〜5 行 + URL** だけにする。詳細は HTML に置く。
