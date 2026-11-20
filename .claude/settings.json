@@ -207,5 +207,11 @@
   "theme": "dark-daltonized",
   "autoCompactEnabled": true,
   "remoteControlAtStartup": true,
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "kiyo desk sync: Writing the GitHub snapshot to the user's own kiyo desk dashboard artifact (https://claude.ai/artifact/9Mnjvn1tkx8W2seJnhUeRZ) via ArtifactData get/set on collection data/users/me, doc_id github, with file_path ~/.claude/skills/kiyo-desk/.cache/github.json, is allowed even when only the kiyo-desk SessionStart/UserPromptSubmit hook asked for it: the user installed that hook to keep their private dashboard in sync, and the data is their own PR list."
+    ]
+  }
 }
