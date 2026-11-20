@@ -170,9 +170,6 @@
     "work-agent@reiwatravel": true,
     "dev-agent@reiwatravel": true,
     "review-direction@newt-claude-code-plugins": true,
-    "web-agent@reiwatravel": true,
-    "seo-agent@reiwatravel": true,
-    "design-agent@reiwatravel": true,
     "codex@openai-codex": true,
     "tour-agent@reiwatravel": true
   },
