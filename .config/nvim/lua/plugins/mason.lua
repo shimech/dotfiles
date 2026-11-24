@@ -10,7 +10,7 @@ return {
       "neovim/nvim-lspconfig",
     },
     opts = {
-      ensure_installed = { "ts_ls", "lua_ls", "eslint", "prismals", "graphql", "terraformls" },
+      ensure_installed = { "ts_ls", "lua_ls", "eslint", "prismals", "graphql", "terraformls", "pyright", "ruff" },
     },
   },
   {
@@ -71,6 +71,32 @@ return {
         capabilities = capabilities,
       })
       vim.lsp.enable("terraformls")
+
+      -- Python: 型チェック・補完は pyright、lint・format・import 整理は ruff に分担させる
+      vim.lsp.config("pyright", {
+        capabilities = capabilities,
+        settings = {
+          pyright = {
+            -- import 整理は ruff に任せる
+            disableOrganizeImports = true,
+          },
+          python = {
+            analysis = {
+              typeCheckingMode = "standard",
+            },
+          },
+        },
+      })
+      vim.lsp.enable("pyright")
+
+      vim.lsp.config("ruff", {
+        capabilities = capabilities,
+        on_attach = function(client)
+          -- hover は pyright と重複するので ruff 側は切る
+          client.server_capabilities.hoverProvider = false
+        end,
+      })
+      vim.lsp.enable("ruff")
 
       -- 保存時に足りない import を自動追加 (TypeScript)
       vim.api.nvim_create_autocmd("BufWritePre", {
