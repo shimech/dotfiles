@@ -105,3 +105,14 @@ HTML の組み立ては `html-reporter`(sonnet)に委譲する(委譲ルーテ�
 - サブエージェントが書く文章も対象。委譲するときは「yomiyasu で推敲してから返す」と指示に入れる。
 - 対象外: コード・コメント・設定ファイル・コミットメッセージ、コマンド結果の報告、数行の一問一答。
 - 推敲で意味・数値・条件を変えない（yomiyasu 自身の原則に従う）。
+
+
+# Claude Code の設定は git 管理のリポジトリに置き、~/.claude からリンクする
+
+`~/.claude` に設定（settings.json・CLAUDE.md・hooks・skills・agents・commands・mods）を足すときは、`~/.claude` に直接ファイルを作らない。
+実体は git で管理するリポジトリに置き、`~/.claude` からはシンボリックリンクで参照する。
+
+- 置き場: 個人用は `shimech/dotfiles` の `.claude/`、業務でしか使わないものは reiwa-workspace。
+- dotfiles に置いたものは `scripts/setup.sh` がリンクを張る。新しい種類の置き場を作ったら、setup.sh にもリンクの処理を足す。
+- `~/.claude` にある実ファイルを管理に入れるときは、リポジトリへ `mv` してから元の場所に `ln -s` でリンクを張る。
+- 足したら、リンクが実体を指していることを確かめてから、リポジトリでコミットする。
