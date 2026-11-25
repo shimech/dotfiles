@@ -12,6 +12,8 @@ export type Snapshot = {
   prCheckedAt: number | null
   /** Context window left, 0-100; null until the first response. */
   contextLeft: number | null
+  /** Input tokens the last response was answered over; null until the first response. */
+  contextTokens: number | null
   fiveHourLeft: number | null
   /** ms epoch */
   fiveHourResetsAt: number | null

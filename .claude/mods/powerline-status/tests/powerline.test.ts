@@ -62,7 +62,7 @@ describe('powerline-status', () => {
       expect(await ui.find(shown(' ✻ Opus 5.5 '))).toBeDefined()
       expect(await ui.find(shown(/dotfiles/))).toBeDefined()
       expect(await ui.find(shown(/main/))).toBeDefined()
-      expect(await ui.find(shown(/ 62% /))).toBeDefined()
+      expect(await ui.find(shown(/ 38k 38% /))).toBeDefined()
       expect(await ui.find(shown(/5h 71% ↻2h13m/))).toBeDefined()
       expect(await ui.find(shown(/7d 30%/))).toBeDefined()
       expect(await ui.find(shown(/\uf0e7/))).toBeUndefined()
@@ -78,7 +78,7 @@ describe('powerline-status', () => {
 
       expect(await ui.find(shown(/\uf0e7/))).toBeDefined()
       expect(await ui.find(shown(/Opus 5\.5/))).toBeDefined()
-      expect(await ui.find(shown(/ 62% /))).toBeDefined()
+      expect(await ui.find(shown(/ 38% /))).toBeDefined()
       expect(await ui.find(shown(/7d/))).toBeUndefined()
       expect(await ui.find(shown(/dotfiles/))).toBeUndefined()
     })
@@ -95,7 +95,7 @@ describe('powerline-status', () => {
 
     const ui = await $.ui.mount({ plugin: 'powerline-status', surface: 'terminal', component: 'AbovePrompt', props: props(200) })
 
-    expect(await ui.find(shown(/ 15% /))).toBeDefined()
+    expect(await ui.find(shown(/ 85k 85% /))).toBeDefined()
     expect(await ui.find(shown(/7d/))).toBeUndefined()
   })
 

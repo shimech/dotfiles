@@ -73,6 +73,7 @@ const fromUsage = (u: Measured) => {
 
   return {
     contextLeft: u.context.percent === undefined ? null : remaining(u.context.percent),
+    contextTokens: u.context.tokens ?? null,
     fiveHourLeft: five === undefined ? null : remaining(five.percentUsed),
     fiveHourResetsAt: Number.isNaN(resetsAt) ? null : resetsAt,
     sevenDayLeft: week === undefined ? null : remaining(week.percentUsed),
@@ -86,6 +87,14 @@ const prettyModel = (model: string) => {
   const [, head = '', rest = '', major = '', minor = ''] = hit
 
   return `${head.toUpperCase()}${rest} ${major}.${minor}`
+}
+
+// 123456 -> 123k, 1234567 -> 1.2M
+const compact = (n: number) => {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`
+  if (n >= 1_000) return `${Math.round(n / 1_000)}k`
+
+  return String(n)
 }
 
 const basename = (path: string) => path.split('/').filter(Boolean).pop() ?? '/'
@@ -199,7 +208,7 @@ const segments = (s: Snapshot, inFlight: readonly string[], isWorking: boolean):
     out.push({ key: 'pr', ...colors, text: `${ICON.pr} #${s.pr.number}${label}`, priority: 4 })
   }
   if (s.contextLeft !== null) {
-    out.push({ key: 'context', ...level(s.contextLeft), text: `${ICON.context} ${s.contextLeft}%`, priority: 8 })
+    out.push({ key: 'context', ...level(s.contextLeft), text: `${ICON.context} ${s.contextTokens === null ? '' : `${compact(s.contextTokens)} `}${100 - s.contextLeft}%`, priority: 8 })
   }
   if (s.fiveHourLeft !== null) {
     const reset = s.fiveHourResetsAt === null ? '' : ` ↻${countdown(s.fiveHourResetsAt - s.now)}`
