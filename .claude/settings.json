@@ -131,6 +131,16 @@
             "statusMessage": "委譲ルーティングを検査中"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/gh-hint-guard.sh",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
