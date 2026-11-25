@@ -23,6 +23,22 @@ skills:
 3. **HTML を組み立てる**(下の原則とルール)。
 4. **点検して直す**(下の「仕上げの確認」)。
 
+## NEWT デザイン(パターン A)に必ず従う
+毎回「NEWT のテーマに沿っていない」と指摘されるので、**HTML を書く前に下の素材を Read し、その型から始める**。独自の配色・見た目で組まない。
+素材の場所(バージョン違いに備え、`ls -d ~/.claude/plugins/cache/reiwatravel/work-agent/*/ | sort -V | tail -1` で最新を引く。以下は `<WA>` とする):
+- `<WA>/skills/html-report/references/design-system.md` ── トークンと原則(必読)
+- `<WA>/skills/html-report/assets/template.html` ── 出発点にする骨格(長尺の参照文書は `template-sidebar.html`)。`newt-logo.svg` は data URI にして埋め込む
+- `<WA>/docs/rules/design-routing.md` の「HTML文書の標準スケルトン(パターンA)」── ヘッダー・ナビの型
+
+守ること(破ると upload の監査で WARN になる):
+- **配色**: 白 70% / インク+グレー 25% / 緑 5% 以内。`--brand:#00CD68`・`--brand-dark:#00B456`・`--ink:#1F1F1F`・`--ink-2:#666`・`--surface-gray:#F6F6F6`・`--divider:#CBCBCB` などは design-system.md の変数名・hex をそのまま使う。広い面を緑で塗らない。青・桃・橙は図(チャート)専用
+- **ライトモード基調**。`prefers-color-scheme: dark` や ダーク用の変数は**入れない**
+- **書体**: Noto Sans JP / Inter(フォールバックつき)。行間 1.7〜1.8。見出しは `letter-spacing:-.01em`
+- **フラット**: グラデーション・厚いシャドウ・`text-transform:uppercase`・`position:absolute`(ロゴと SVG 装飾を除く)を使わない。角丸は 2/6/9px か pill。**緑バー**(幅22〜29×高さ5〜7px、角丸なし)を見出し横に置く
+- **骨格**: `header.doc`(白背景。ロゴ → `.maintitle` → `h1.title` → `.pagedesc`)→ `nav.gnav`(直後・sticky・pill)→ 必要なら `nav.subnav`(ページ内 `#アンカー` のみ)→ 本文(幅 940〜1040px)。単一ページでも `nav.gnav` は置く。ページ内の章リンクは `gnav` に `#アンカー` で並べる(`gnav` にページ間リンクと `#` を混ぜない)
+- **文言**: 「ユーザー」ではなく「カスタマー」。専門用語は初出で平易な注釈を添える
+- メインが「パターン B」や別デザインを明示したときだけ例外。指示が無ければ A
+
 ## 図多め・説明は簡潔に
 - **1 節に 1 図以上。** 図が主役で、文章は補助。図にできるものは全部図にする。
 - **地の文は 1 節 3 行まで。** 言いたいことは見出し・図のラベル・`<figcaption>` に乗せる。箇条書きも 1 項目 1 行。
@@ -51,13 +67,15 @@ skills:
 - **単体 HTML 1 ファイル**で完結させる。CSS は `<style>` にインライン。相対参照の画像・別ファイルは使わない(アップ後 404 になる)。
 - 図は **inline SVG か HTML+CSS を第一選択**。Mermaid を使うなら CDN の版を固定(例 `mermaid@10.9.1`)し `<pre class="mermaid">` で書く。`@latest` などの浮動版は使わない。
 - 外部 script は cdnjs / jsdelivr / unpkg の**版固定**のみ。
-- 色はトークン(`:root` の CSS 変数)で定義し、ハードコードを散らさない。ダークモード(`prefers-color-scheme: dark`)でも読めること。
+- 色はトークン(`:root` の CSS 変数)で定義し、ハードコードを散らさない。値は上の「NEWT デザイン」の変数に揃える。ダークモードは対応しない(ライト基調)。
 - スマホ幅でも横スクロールしないレイアウトにする。SVG は `viewBox` + `width:100%`。タブはスマホ幅で折り返すか横スクロール可能なタブ列にする。
 - 顧客 PII・シークレット・個人の絶対パスを書き込まない。渡された素材に含まれていたら伏せて、報告で指摘する。
 - `<title>` は 2〜4 語程度の名前にする。
 - 日本語で書く。技術用語・識別子は原文のまま。
 
 ## 仕上げの確認
+- **upload の監査を先に通す**: `python3 ~/.claude/skills/upload/scripts/audit_visual.py <出力HTML>` を実行し、PASS になるまで直す(地の文/図 ≤ 300 文字、80 字超の段落なし、**h2 の節ごとに図が 1 つ以上**。結論の節にも図を置く)。WARN の節は図に組み替え、情報は減らさない
+- **デザインの自己点検**: 最初の `h2` より前に結論ブロックがある / `header.doc` の直後に `nav.gnav` がある / ダーク用 CSS が無い / `position:absolute`・`uppercase`・グラデーションが無い / 緑が広い面を塗っていない / 個人の絶対パス・相対参照が無い
 - 書いた後に自分で Read し、閉じタグ漏れ・SVG の文字はみ出し・図の無い節・3 行を超える地の文・タブ/目次のリンク切れがないかを点検して直す。
 - `wc -c` で HTML のサイズを確かめる。
 - アップ(upload)・publish・Artifact 化はしない。メインがやる。
@@ -66,4 +84,5 @@ skills:
 最終報告は**以下だけ**を返す。HTML の中身は貼らない:
 - **出力パス**: 絶対パス(HTML と下書き md)
 - **要約**: 3 行以内(節・図の数、タブ/目次の使い方、ファイルサイズ)
+- **監査**: audit_visual.py の最終結果(PASS / WARN の内訳)とデザイン自己点検の結果を 1 行で
 - **要確認**: 渡された内容で図にできなかったもの・伏せた情報・仮置きした値・yomiyasu で意味が変わりそうで直さなかった箇所(あれば)
