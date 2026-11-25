@@ -3,6 +3,8 @@ return {
   event = "VeryLazy",
   opts = {
     lsp = {
+      -- 右下に出る LSP の進捗表示 (pyright が編集のたびに出す) を消す
+      progress = { enabled = false },
       override = {
         ["vim.lsp.util.convert_input_to_markdown_lines"] = true,
         ["vim.lsp.util.stylize_markdown"] = true,
