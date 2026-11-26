@@ -16,8 +16,11 @@ fi
 setopt auto_cd
 
 alias ls='ls -aG'
-# cd + ls
-function chpwd() { ls }
+# cd + ls（人が打つ対話シェルのときだけ。AI エージェントのシェルでは出力が混ざってミスを招くので出さない）
+function chpwd() {
+  [[ -o interactive && -t 1 && -z $CLAUDECODE && -z $CODEX_SANDBOX ]] || return 0
+  ls
+}
 # mkdir + cd
 function mkcd() {
   if [[ -d $1 ]]; then
