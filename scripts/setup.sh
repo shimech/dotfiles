@@ -93,11 +93,6 @@ for d in $WORKDIR/.claude/mods/*/; do
   name=$(basename $d)
   ln -sfn $d $HOME/.claude/mods/$name
 done
-mkdir -p $HOME/.claude/commands
-for f in $WORKDIR/.claude/commands/*; do
-  [ -e "$f" ] || continue
-  ln -sf $f $HOME/.claude/commands/
-done
 
 ## Codex (Claude Code の CLAUDE.md と skills を共有する)
 mkdir -p $HOME/.codex
