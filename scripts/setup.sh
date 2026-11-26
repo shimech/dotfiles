@@ -80,11 +80,6 @@ done
 
 ## Claude Code
 ln -sf $WORKDIR/.claude/CLAUDE.md $HOME/.claude/CLAUDE.md
-mkdir -p $HOME/.claude/hooks
-for f in $WORKDIR/.claude/hooks/*; do
-  [ -e "$f" ] || continue
-  ln -sf $f $HOME/.claude/hooks/
-done
 mkdir -p $HOME/.claude/skills
 for d in $WORKDIR/.claude/skills/*/; do
   [ -d "$d" ] || continue
