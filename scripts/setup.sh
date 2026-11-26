@@ -103,11 +103,6 @@ for f in $WORKDIR/.claude/commands/*; do
   [ -e "$f" ] || continue
   ln -sf $f $HOME/.claude/commands/
 done
-mkdir -p $HOME/.claude/agents
-for f in $WORKDIR/.claude/agents/*; do
-  [ -e "$f" ] || continue
-  ln -sf $f $HOME/.claude/agents/
-done
 
 ## Codex (Claude Code の CLAUDE.md と skills を共有する)
 mkdir -p $HOME/.codex
