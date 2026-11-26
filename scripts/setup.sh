@@ -79,7 +79,6 @@ find $WORKDIR/.config/git -type f | while read src; do
 done
 
 ## Claude Code
-ln -sf $WORKDIR/.claude/settings.json $HOME/.claude/settings.json
 ln -sf $WORKDIR/.claude/CLAUDE.md $HOME/.claude/CLAUDE.md
 mkdir -p $HOME/.claude/hooks
 for f in $WORKDIR/.claude/hooks/*; do
@@ -92,7 +91,7 @@ for d in $WORKDIR/.claude/skills/*/; do
   name=$(basename $d)
   ln -sfn $d $HOME/.claude/skills/$name
 done
-# mods (function-hook plugins) load via CLAUDE_CODE_PLUGIN_DIRS in settings.json
+# mods (function-hook plugins) load via CLAUDE_CODE_PLUGIN_DIRS in settings.json (managed in reiwa-workspace)
 mkdir -p $HOME/.claude/mods
 for d in $WORKDIR/.claude/mods/*/; do
   [ -d "$d" ] || continue
