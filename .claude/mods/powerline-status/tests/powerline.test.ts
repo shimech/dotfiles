@@ -120,17 +120,17 @@ describe('powerline-status', () => {
     expect(await ui.find(shown(/⟳/))).toBeUndefined()
 
     fleet.push(
-      { id: 'a1', description: 'find callers', type: 'explorer', status: 'running' },
-      { id: 'a2', description: 'run tests', type: 'test-runner', status: 'running' },
+      { id: 'a1', description: 'find callers', type: 'Explore', status: 'running' },
+      { id: 'a2', description: 'run tests', type: 'Plan', status: 'running' },
     )
-    await $.classic.SubagentStart({ agent_id: 'a2', agent_type: 'test-runner' })
+    await $.classic.SubagentStart({ agent_id: 'a2', agent_type: 'Plan' })
 
-    expect(await ui.find(shown(/⟳ explorer \+1/))).toBeDefined()
+    expect(await ui.find(shown(/⟳ Explore \+1/))).toBeDefined()
 
     for (const agent of fleet) agent.status = 'completed'
     await $.classic.SubagentStop({
       agent_id: 'a2',
-      agent_type: 'test-runner',
+      agent_type: 'Plan',
       agent_transcript_path: '/tmp/a2.jsonl',
       stop_hook_active: false,
     })
@@ -140,15 +140,15 @@ describe('powerline-status', () => {
   })
 
   test('an interrupted subagent leaves the row on the next poll', async ($, on) => {
-    const fleet: AgentInfo[] = [{ id: 'a1', description: 'find callers', type: 'explorer', status: 'running' }]
+    const fleet: AgentInfo[] = [{ id: 'a1', description: 'find callers', type: 'Explore', status: 'running' }]
     const clock = answerSession(on, null, fleet)
     await $.session.start(start)
     await clock.advance(5_000)
     const ui = await $.ui.mount({ plugin: 'powerline-status', surface: 'terminal', component: 'AbovePrompt', props: props(200) })
-    expect(await ui.find(shown(/⟳ explorer/))).toBeDefined()
+    expect(await ui.find(shown(/⟳ Explore/))).toBeDefined()
 
     // Ctrl+C: no SubagentStop, the engine just marks it killed
-    fleet[0] = { id: 'a1', description: 'find callers', type: 'explorer', status: 'killed' }
+    fleet[0] = { id: 'a1', description: 'find callers', type: 'Explore', status: 'killed' }
     await clock.advance(5_000)
 
     expect(await ui.find(shown(/⟳/))).toBeUndefined()
