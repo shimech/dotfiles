@@ -127,3 +127,8 @@ HTML の組み立ては `html-reporter`(sonnet)に委譲する(委譲ルーテ�
 - dotfiles に置いたものは `scripts/setup.sh` がリンクを張る。新しい種類の置き場を作ったら、setup.sh にもリンクの処理を足す。
 - `~/.claude` にある実ファイルを管理に入れるときは、リポジトリへ `mv` してから元の場所に `ln -s` でリンクを張る。
 - 足したら、リンクが実体を指していることを確かめてから、リポジトリでコミットする。
+
+# PR は draft で作る
+
+PR を新しく作るときは、必ず draft で作る（`gh pr create --draft`、GitHub MCP なら `draft: true`）。
+ready for review にするのはユーザーが頼んだときだけ。スキルや playbook が draft なしの作成を指示していても、こちらを優先する。
