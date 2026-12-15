@@ -15,7 +15,7 @@
 #   hdrmux new   <project>              ひな形を作成
 #
 # プロジェクト定義: $HDRMUX_CONFIG_DIR (既定 ~/.config/hdrmux)/<project>.yml
-#   name: NeMS
+#   name: MyApp
 #   autostart: true                   # 省略可(既定 false)。herdr-launch のコールドスタートで自動起動する
 #   root: ~/works/...                 # 省略可。window に root が無いときの既定 cwd
 #   on_project_start:                 # 省略可。ビルド前に一度だけローカルで実行するコマンド

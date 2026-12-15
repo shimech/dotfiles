@@ -86,7 +86,7 @@ for d in $WORKDIR/.claude/skills/*/; do
   name=$(basename $d)
   ln -sfn $d $HOME/.claude/skills/$name
 done
-# mods (function-hook plugins) load via CLAUDE_CODE_PLUGIN_DIRS in settings.json (managed in reiwa-workspace)
+# mods (function-hook plugins) load via CLAUDE_CODE_PLUGIN_DIRS in settings.json
 mkdir -p $HOME/.claude/mods
 for d in $WORKDIR/.claude/mods/*/; do
   [ -d "$d" ] || continue

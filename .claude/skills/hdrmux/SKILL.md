@@ -1,6 +1,6 @@
 ---
 name: hdrmux
-description: herdr のワークスペース(space)を hdrmux のプロジェクト定義から個別に起動・停止するスキル。herdr-launch のコールドスタートで自動起動するのは `autostart: true` のプロジェクト(既定は workspace だけ)なので、それ以外は必要になったときにこのスキルで立ち上げる。「NeMS 起動して」「newt の space 開いて」「dataform のワークスペース立ち上げて」「hdrmux で sdd 起動」「〇〇の space 閉じて」「hdrmux のプロジェクト一覧」「〇〇を自動起動にして」などのトリガーで使う。
+description: herdr のワークスペース(space)を hdrmux のプロジェクト定義から個別に起動・停止するスキル。herdr-launch のコールドスタートで自動起動するのは `autostart: true` のプロジェクトなので、それ以外は必要になったときにこのスキルで立ち上げる。「myapp 起動して」「myapp の space 開いて」「hdrmux で myapp 起動」「〇〇の space 閉じて」「hdrmux のプロジェクト一覧」「〇〇を自動起動にして」などのトリガーで使う。
 ---
 
 # hdrmux — herdr のワークスペースを個別に起動する
@@ -17,7 +17,7 @@ description: herdr のワークスペース(space)を hdrmux のプロジェク�
 ## 手順
 
 1. **プロジェクトを決める**: `hdrmux list` で一覧を出し、ユーザーの言葉と照合する
-   (大文字小文字は区別しない。`nems` → `NeMS`)。
+   (大文字小文字は区別しない。`myapp` → `MyApp`)。
    - 候補が 1 つに絞れないときだけ AskUserQuestion で聞く。
    - 一致が無ければ一覧を示して止める。勝手に新規プロジェクトを作らない。
 2. **起動する**: `hdrmux start <project>`。
@@ -41,7 +41,7 @@ herdr-launch のコールドスタート(PC 再起動後の最初の Ghostty)で
 `hdrmux list --autostart` に出るプロジェクトだけ。切り替えは yml のトップレベルに書く。
 
 ```yaml
-name: NeMS
+name: MyApp
 autostart: true   # 省略時は false
 ```
 
